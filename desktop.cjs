@@ -91,6 +91,8 @@ async function shell() {
     fs.copyFileSync(path.join(dir, name), path.join(ui, name));
   for (const name of [
     'engine.cjs',
+    'download.cjs',
+    'unpack.cjs',
     'terrain.cjs',
     'NOTICE-terrain.txt',
     'flashes.cjs',
@@ -101,6 +103,12 @@ async function shell() {
   fs.copyFileSync(path.join(dir, 'QUICKSTART.md'), path.join(root, '使用说明.txt'));
   fs.copyFileSync(process.execPath, path.join(comp, 'node.exe'));
   fs.copyFileSync(license, path.join(comp, 'Node-LICENSE.txt'));
+  const unzip = path.join(dir, 'node_modules', 'seek-bzip');
+  const unpackDir = path.join(comp, 'node_modules', 'seek-bzip');
+  fs.mkdirSync(unpackDir, { recursive: true });
+  for (const file of ['package.json', 'LICENSE'])
+    fs.copyFileSync(path.join(unzip, file), path.join(unpackDir, file));
+  fs.cpSync(path.join(unzip, 'lib'), path.join(unpackDir, 'lib'), { recursive: true });
   const threeRoot = path.join(dir, 'node_modules', 'three');
   for (const name of ['three.core.min.js', 'three.module.min.js'])
     fs.copyFileSync(path.join(threeRoot, 'build', name), path.join(ui, name));

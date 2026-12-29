@@ -8,8 +8,8 @@ const before = 192,
   hop = 8;
 const round = (v, n = 10) => (Number.isFinite(v) ? Math.round(v * n) / n : null);
 const valid = (a, i) => a.is_alive[i] === true && [a.X[i], a.Y[i], a.Z[i]].every(Number.isFinite);
-function findMap(name) {
-  if (process.platform !== 'win32' || !/^[a-z0-9_]{2,56}$/i.test(name)) return;
+function gameFolders() {
+  if (process.platform !== 'win32') return [];
   const roots = new Set();
   const add = (p) => {
     if (typeof p === 'string' && /^[a-z]:[\\/]/i.test(p.trim())) roots.add(path.normalize(p.trim()));
@@ -35,17 +35,14 @@ function findMap(name) {
         add(m[1].replaceAll('\\\\', '\\'));
     } catch {}
   }
-  for (const root of roots) {
-    const file = path.join(
-      root,
-      'steamapps',
-      'common',
-      'Counter-Strike Global Offensive',
-      'game',
-      'csgo',
-      'maps',
-      name + '.vpk',
-    );
+  return [...roots].map((root) =>
+    path.join(root, 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'csgo'),
+  );
+}
+function findMap(name) {
+  if (!/^[a-z0-9_]{2,56}$/i.test(name)) return;
+  for (const root of gameFolders()) {
+    const file = path.join(root, 'maps', name + '.vpk');
     if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
   }
 }
@@ -226,4 +223,4 @@ if (require.main === module) {
   if (data.type === 'error' || data.type === 'trackError') process.exitCode = 1;
   process.stdout.write(JSON.stringify(data));
 }
-module.exports = { track, findMap, localTerrain, encodeGeometry, run };
+module.exports = { track, findMap, localTerrain, encodeGeometry, run, gameFolders };

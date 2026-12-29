@@ -1,6 +1,6 @@
 {
   "name": "cs2-stop-review",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "CS2 赛后录像复盘，自动定位队友闪光、回看第一视角与逐枪急停。",
   "author": "RoryXuxi",
   "license": "MIT",
@@ -15,11 +15,12 @@
   },
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test core.test.cjs flashes.test.cjs terrain.test.cjs",
+    "test": "node --test core.test.cjs flashes.test.cjs terrain.test.cjs unpack.test.cjs download.test.cjs",
     "desktop": "node desktop.cjs"
   },
   "dependencies": {
     "@laihoe/demoparser2-win32-x64-msvc": "0.42.3",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "seek-bzip": "2.0.0"
   }
 }

@@ -32,14 +32,15 @@
 <div class="spacer"></div><span id="info" class="minor"></span>
 <button id="playerBtn" hidden><svg><use href="#person"/></svg><span id="nick"></span>⌄</button>
 <button class="plain" id="guide" title="复盘说明" aria-label="复盘说明"><svg><use href="#help"/></svg></button>
+<button id="downloadOther" title="下载官匹录像" aria-label="下载官匹录像" hidden><svg><use href="#save"/></svg></button>
 <button class="pick" id="other" hidden><svg><use href="#folder"/></svg>换录像</button></header>
 <main id="welcome">
 <section class="hero">
 <div class="pitch"><div class="eyebrow"><i></i> 赛后录像分析</div>
 <h1>那颗闪，<br>到底<span>谁扔的？</span></h1>
 <p>选一份 CS2 录像，找到闪你的队友。<br>回看爆闪前后的走位，也能逐枪检查急停。</p>
-<button class="pick hot"><svg><use href="#folder"/></svg>选择 Demo</button>
-<div class="note">支持已解压的 .dem 文件</div></div>
+<div class="openActions"><button class="pick hot"><svg><use href="#folder"/></svg>选择 Demo</button><button id="download"><svg><use href="#save"/></svg>链接下载</button></div>
+<div class="note">本地 .dem 文件或 Steam 官匹分享链接</div></div>
 <svg class="poster" viewBox="0 0 640 500" aria-hidden="true">
 <defs><pattern width="25" height="25" id="dot" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#638c86" opacity=".42"/></pattern><linearGradient id="paint" x2=".1" y2="1"><stop stop-color="#c9ecb8"/><stop offset="1" stop-color="#628079"/></linearGradient><linearGradient id="can"><stop stop-color="#62766e"/><stop offset=".25" stop-color="#b9cdbd"/><stop offset=".67" stop-color="#50675f"/><stop offset="1" stop-color="#263935"/></linearGradient><linearGradient id="fade" x1="0" x2="1"><stop stop-color="#151d25"/><stop offset=".5" stop-color="#151d25" stop-opacity="0"/></linearGradient>
 <g id="case"><rect x="-57" y="0" width="114" height="39" rx="7" fill="url(#can)" stroke="#ccdfcb"/><path fill="#142124" d="M-48 6h18v26h-18zm29 0h26v26h-26zM18 6h20v26H18zm28 0h7v26h-7z"/></g></defs>
@@ -49,7 +50,7 @@
 <path fill="url(#fade)" d="M0 0h250v500H0z"/>
 <g transform="translate(369 239) rotate(26)" stroke-width="3" stroke="#12232a" stroke-linejoin="round"><ellipse cy="161" rx="44" ry="8" fill="#0b1317" opacity=".4"/><path d="M-36-96v-52h54l20 22v41" fill="url(#paint)"/><circle cx="-34" cy="-139" r="33" stroke="#b1cbbf" stroke-width="6" fill="none"/><path d="M-26-148h49l48 48 12 130-16 16-11-128-53-49h-28z" fill="url(#can)"/><path d="M-53-93h106v219L39 138h-79l-13-12z" fill="url(#can)"/><use href="#case" y="-67"/><use href="#case" y="-27"/><use href="#case" y="13"/><use href="#case" y="53"/><path d="M-56-88h112v17H-56zM-57 98H57v22H-57z" fill="url(#paint)"/><path d="M-52-82h104M-52 109h104" stroke="#fdfcc4" stroke-width="6"/><path d="M-48-62V94" stroke="#e5fff2" stroke-width="2" opacity=".5"/></g></svg>
 </section>
-<footer><span><svg><use href="#lock"/></svg>仅在本机分析，无需启动 CS2</span><span>CS2 STOP REVIEW　/　2.1.1</span></footer>
+<footer><span><svg><use href="#lock"/></svg>本机分析，无需上传录像</span><span>CS2 STOP REVIEW　/　2.2</span></footer>
 </main>
 <main id="roster" hidden><div class="eyebrow" id="matchLabel"></div><h2>选一下你的昵称</h2><p class="minor" id="rosterHint"></p><section id="teams"></section><p class="minor">按比赛开局阵营排列。判断谁是队友时，使用爆闪那一刻的阵营。</p></main>
 <main id="loading" hidden><div class="loader"></div><h2>正在读录像</h2><p class="minor" id="file"></p><button id="cancel">取消</button></main>
@@ -86,6 +87,18 @@
 </main>
 <div id="toast" role="status" hidden></div>
 <dialog id="modal"><div class="toolbar"><h3 id="modalTitle"></h3><button id="close" aria-label="关闭窗口">×</button></div>
+<div id="downloadPage" hidden>
+<label for="shareCode">Steam 比赛链接、分享码或官方 .dem.bz2 直链</label>
+<input id="shareCode" type="text" maxlength="512" autocomplete="off" spellcheck="false" placeholder="steam://rungame/730/…  或  CSGO-xxxxx-…">
+<div id="downloadStatus" role="status" aria-live="polite"></div>
+<div id="historyHelp">
+<p>没有本机比赛信息？打开 Steam 比赛记录，右键「下载回放」，复制链接地址。</p>
+<div class="historyLinks"><button id="competitiveHistory">竞技模式 ↗</button><button id="premierHistory">优先权模式 ↗</button></div>
+</div>
+<p id="retryHint" hidden>最多尝试 6 轮，累计等待 30 分钟。可以最小化软件，关闭弹窗或退出会停止重试。</p>
+<p>无需启动 CS2。下载后自动解压并进入选人页。部分官方直链使用 HTTP，请只导入可信录像。</p>
+<div class="controls"><button id="abortDownload" hidden>取消</button><span class="spacer"></span><button id="retryMatch" title="累计等待 30 分钟，最多尝试 6 轮" hidden>后台重试</button><button id="fetchMatch" class="hot">下载并分析</button></div>
+</div>
 <div id="helpPage" hidden>
 <h4>谁闪了我</h4><p>先用 player_blind 核对你选的玩家，再读同一 Tick 结束时本人的存活、致盲时长和强度上限。只收录时长吻合、强度上限大于零且新增覆盖至少 1 Tick 的受闪。缺少本人状态或被前一颗完全覆盖时不计。回放的白色渐变仅作提示。用同一 Tick、同一实体编号的 flashbang_detonate 核对。先排除自闪，再按当时阵营区分队友和对手。投手冲突时归为待确认。只统计正式回合内的记录，排除已知阵亡后的事件。</p>
 <p>「时长」是录像标称持续时间，包含逐渐恢复的过程。「新增」估算该事件多覆盖了多少时间，扣掉前一颗尚未结束的部分，在阵亡或回合结束处截断。同一刻的多颗闪按录像顺序计算。两者都不能代表实际全白秒数或证明故意。背身指爆点与视线的水平夹角大于 90°。</p>

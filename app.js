@@ -75,6 +75,7 @@ function page(id) {
   const active = id === 'review';
   toggle('nav', active);
   toggle('other', active || id === 'roster');
+  toggle('downloadOther', active || id === 'roster');
   toggle('playerBtn', active);
   toggle('info', active);
   document.body.classList.remove('big');
@@ -82,7 +83,7 @@ function page(id) {
 }
 function openDialog(id, title) {
   stop();
-  for (const name of ['helpPage', 'previewPage']) toggle(name, name === id);
+  for (const name of ['helpPage', 'previewPage', 'downloadPage']) toggle(name, name === id);
   set('modalTitle', title);
   $('modal').showModal();
   $('modal').scrollTop = 0;
@@ -475,10 +476,109 @@ function csv() {
   };
   send('save', { csv: rows.map((r) => r.map(escape).join(',')).join('\r\n') });
 }
+let fetching = false;
+function busyDownload(value) {
+  fetching = value;
+  $('shareCode').disabled = value;
+  $('fetchMatch').disabled = value;
+  toggle('abortDownload', value);
+  toggle('retryMatch', false);
+  toggle('retryHint', false);
+  toggle('historyHelp', !value);
+  $('downloadPage').classList.toggle('waiting', value);
+}
+function downloadNotice(message, warning = false) {
+  set('downloadStatus', message);
+  $('downloadStatus').classList.toggle('warning', warning);
+}
+function showDownload(value) {
+  busyDownload(false);
+  if (typeof value === 'string') $('shareCode').value = value;
+  downloadNotice('先检查本机，已有完整录像就直接打开。');
+  openDialog('downloadPage', '下载官匹录像');
+  $('shareCode').focus();
+  $('shareCode').select();
+}
+function beginDownload(retry = false) {
+  const code = $('shareCode').value.trim();
+  if (fetching) return;
+  if (!code) {
+    downloadNotice('请先粘贴分享链接或分享码。', true);
+    $('shareCode').focus();
+    return;
+  }
+  if (!bridge) {
+    downloadNotice('请在桌面版中使用下载功能。', true);
+    return;
+  }
+  busyDownload(true);
+  toggle('retryHint', retry);
+  downloadNotice(retry ? '正在后台重试…' : '正在检查比赛信息…');
+  send(retry ? 'retryMatch' : 'download', { code });
+}
+function abortDownload() {
+  if (!fetching) return;
+  busyDownload(false);
+  send('cancelDownload');
+  downloadNotice('已取消。可以修改链接或重新下载。');
+}
+on('download', () => showDownload());
+on('downloadOther', () => showDownload());
+on('fetchMatch', () => beginDownload());
+on('abortDownload', abortDownload);
+on('retryMatch', () => beginDownload(true));
+for (const id of ['competitiveHistory', 'premierHistory'])
+  on(id, () => {
+    if (fetching) return;
+    if (!bridge) return downloadNotice('请在桌面版中打开 Steam 比赛记录。', true);
+    send(id);
+    downloadNotice('在 Steam 网页里右键「下载回放」，复制链接地址，再粘贴到上方。');
+    $('shareCode').focus();
+    $('shareCode').select();
+  });
+$('modal').addEventListener('close', abortDownload);
+$('shareCode').oninput = () => {
+  toggle('retryMatch', false);
+  downloadNotice('先检查本机，已有完整录像就直接打开。');
+};
+$('shareCode').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    beginDownload();
+  }
+};
+
 function receive(e) {
   const d = e.data;
   switch (d.type) {
+    case 'retryPrefill':
+      showDownload(d.message);
+      beginDownload(true);
+      break;
+    case 'historyError':
+      downloadNotice(d.message, true);
+      break;
+    case 'sharePrefill':
+      showDownload(d.message);
+      break;
+    case 'downloadProgress':
+      if (fetching) downloadNotice(d.message);
+      break;
+    case 'canRetry':
+    case 'needHistory':
+    case 'downloadError':
+      if (fetching) {
+        busyDownload(false);
+        downloadNotice(d.message, true);
+        toggle('retryMatch', d.type === 'canRetry');
+      }
+      break;
     case 'loading':
+      if (!$('downloadPage').hidden) {
+        busyDownload(false);
+        $('modal').close();
+        $('shareCode').value = '';
+      }
       resetTrack();
       match = player = null;
       page('loading');

@@ -1,6 +1,6 @@
 # 那颗闪，到底谁扔的？
 
-**CS2 急停复盘 2.1.1**　·　[下载 Windows 便携版](https://github.com/RoryXuxi/cs2-stop-review/releases/latest)　·　[使用说明](QUICKSTART.md)
+**CS2 急停复盘 2.2.0**　·　[下载 Windows 便携版](https://github.com/RoryXuxi/cs2-stop-review/releases/latest)　·　[使用说明](QUICKSTART.md)
 
 选一场 CS2 Demo，点自己的昵称，先看队友闪你的那几秒。软件会找出投手，从爆闪前 3 秒开始回放。也可以切到「跑打分析」，看看第一枪出去时脚下停稳了没。
 
@@ -11,13 +11,28 @@
 
 ## 直接使用
 
-1. 在 [Releases](https://github.com/RoryXuxi/cs2-stop-review/releases) 下载 `CS2-Stop-Review-v2.1.1-win-x64.zip`。请完整解压，保留「组件」文件夹，双击 `CS2急停复盘.exe`。
-2. 点击「选择 Demo」，打开一份已下载并解压的 CS2 `.dem`。也可把单个文件拖到 EXE 图标上。请只打开来源可信的文件。
+1. 在 [Releases](https://github.com/RoryXuxi/cs2-stop-review/releases) 下载 `CS2-Stop-Review-v2.2.0-win-x64.zip`。请完整解压，保留「组件」文件夹，双击 `CS2急停复盘.exe`。
+2. 点「链接下载」粘贴 Steam 比赛链接，或用「选择 Demo」打开已解压的本地 CS2 `.dem`。也可把单个文件拖到 EXE 图标上。请只打开来源可信的文件。
 3. 选择昵称。若有队友闪，软件会优先播放估计新增覆盖时间最长的一次。点击左侧其他记录可直接回看，筛选投手或「背身」可以查找特定片段。
 4. 按空格暂停，左右键逐帧，上下键切换，F 放大画面。用「证据图」保存一张 PNG，或点「存片段」把当前视角保存为正常速度、无声的 WebM。录制期间保持窗口可见。CSV 只导出筛选结果。
 5. 在「跑打分析」按回合、枪械、首发或连射筛选。点「置顶统计」打开当前六项统计的独立快照。再次筛选后可重新生成。直接打开独立小窗时使用模拟数据。
 
 便携版面向 Windows 10 / 11 x64，已带 Node.js 及本机解析组件。需要 .NET Framework 4.8 和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。部分系统还需要微软 Visual C++ 2015–2022 x64 运行库。当前版本未做商业代码签名。
+
+## 用链接下载官匹录像
+
+1. 在首页点「链接下载」，粘贴完整的 Steam 官匹链接、`CSGO-` 开头的比赛分享码或官方 `.dem.bz2` 直链，点「下载并分析」。在选人或复盘页也可点右上角的下载图标。
+2. 软件先查本机下载缓存和 CS2 的 `game/csgo/replays`。若只有对应的 `.dem.info`，会核对比赛编号和文件名，再尝试从官方录像服务器取回压缩文件。下载完成后在本机解压，进入选人页。直链可以跳过查找比赛信息的步骤。
+3. 分享码本身不含完整下载地址。若缺少本机比赛信息，点「竞技模式」或「优先权模式」，在浏览器打开 Steam [竞技比赛记录](https://steamcommunity.com/my/gcpd/730/?tab=matchhistorycompetitivepermap) 或 [优先权比赛记录](https://steamcommunity.com/my/gcpd/730/?tab=matchhistorypremier)。在对应场次右键「下载回放」，复制链接地址，粘贴回软件。登录只在浏览器的 Steam 官网进行。
+4. 官方录像暂不可用时可点「后台重试」。程序立即尝试，随后间隔 1、2、4、8、15 分钟再试，累计等待 30 分钟。遇到拒绝访问的服务器会跳过，所有服务器都拒绝时提前结束。可以最小化，取消、关闭下载弹窗或退出软件会停止任务。不会启动 CS2，也不会执行粘贴的 Steam 协议链接。
+
+下载的录像保存在 `%LOCALAPPDATA%\CS2StopReview\Replays`，不修改游戏目录。新比赛可能需要等服务器生成录像。HTTP 404 表示当前地址找不到文件，不能据此确认过期。缺失或被服务器拒绝的录像无法保证取回。5E 仍可用「选择 Demo」导入本地文件，不支持第三方平台的分享网址。
+
+也可以从命令行传入一个分享码或官方直链预填下载框。显式加上 `--retry` 作为第一个参数时，程序会自动开始上述限次重试。不要在公开日志里粘贴含比赛信息的命令。
+
+下载只使用 `replay数字.valve.net` 和 `replay数字.csgo.com.cn` 下的官匹录像路径，不接收任意网页或重定向，不需要密码、Cookie 或 API 密钥。部分服务器使用未加密的 HTTP。程序检查压缩包 CRC 和 CS2 文件头，但这些检查无法证明来源，请只导入可信比赛。压缩包上限为 1 GiB，解压后上限为 2 GiB。
+
+比赛码格式可参考 [csgo-sharecode](https://github.com/akiver/csgo-sharecode)，比赛信息字段见 [CS2 比赛消息定义](https://github.com/SteamDatabase/Protobufs/blob/master/csgo/cstrike15_gcmessages.proto)。[官匹录像服务器地址示例](https://github.com/akiver/cs-demo-manager/issues/1126) 包括国际服与国服。解压使用 [seek-bzip](https://www.npmjs.com/package/seek-bzip)，许可随便携包附带。
 
 ## 怎么核对投手
 

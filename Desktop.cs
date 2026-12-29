@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("CS2 急停复盘")]
 [assembly: AssemblyProduct("CS2 急停复盘")]
-[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 
 internal static class Desktop
 {
@@ -63,11 +63,21 @@ internal static class Desktop
 internal sealed class ActionRequest
 {
     [DataMember] public string type { get; set; }
+    [DataMember] public string code { get; set; }
     [DataMember] public int? index { get; set; }
     [DataMember] public string counts { get; set; }
     [DataMember] public string csv { get; set; }
     [DataMember] public string png { get; set; }
     [DataMember] public string webm { get; set; }
+}
+
+[DataContract]
+internal sealed class DownloadReply
+{
+    [DataMember] public string file { get; set; }
+    [DataMember] public bool? retry { get; set; }
+    [DataMember] public string message { get; set; }
+    [DataMember] public string error { get; set; }
 }
 
 [DataContract]
@@ -180,9 +190,20 @@ internal sealed class ReviewWindow : Form
                 case "ready":
                     if (ready) break;
                     ready = true;
-                    if (args.Length == 1) Analyze(args[0]);
+                    if (args.Length == 2 && args[0] == "--retry" && args[1].Length <= 512)
+                        Send("retryPrefill", args[1]);
+                    else if (args.Length == 1 && args[0].Length <= 512 &&
+                        (args[0].StartsWith("CSGO-") || args[0].StartsWith("steam://rungame/730/") ||
+                         args[0].StartsWith("http://replay") || args[0].StartsWith("https://replay")))
+                        Send("sharePrefill", args[0]);
+                    else if (args.Length == 1) Analyze(args[0]);
                     else if (args.Length > 1) Send("notice", "请一次选择一份 CS2 录像。");
                     break;
+                case "download": FetchMatch(action.code, false); break;
+                case "retryMatch": FetchMatch(action.code, true); break;
+                case "competitiveHistory": OpenHistory(false); break;
+                case "premierHistory": OpenHistory(true); break;
+                case "cancelDownload": CancelDownload(); break;
                 case "pick":
                     using (var dlg = new OpenFileDialog()) {
                         dlg.Filter = "CS2 录像 (*.dem)|*.dem";
@@ -307,6 +328,103 @@ internal sealed class ReviewWindow : Form
         }
     }
 
+    private Process download;
+    private int downloadTicket;
+    private static readonly string Cache = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CS2StopReview", "Replays");
+    private void CancelDownload()
+    {
+        ++downloadTicket;
+        var old = download;
+        download = null;
+        if (old != null) {
+            try { if (!old.HasExited) old.Kill(); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    private void OpenHistory(bool premier)
+    {
+        // Only fixed Steam history pages can leave the app, never a pasted URI.
+        try {
+            string url = "https://steamcommunity.com/my/gcpd/730/?tab=" +
+                (premier ? "matchhistorypremier" : "matchhistorycompetitivepermap");
+            using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { }
+        } catch {
+            Send("historyError", "未能打开 Steam 比赛记录，请检查默认浏览器。");
+        }
+    }
+
+    private async void FetchMatch(string input, bool wait)
+    {
+        if (download != null) return;
+        if (String.IsNullOrWhiteSpace(input) || input.Length > 512) {
+            Send("downloadError", "请粘贴有效的官匹分享链接或分享码。");
+            return;
+        }
+        CancelDownload();
+        int ticket = downloadTicket;
+        string temporary = Path.Combine(Cache, "part-" + Guid.NewGuid().ToString("N"));
+        using (var process = new Process()) {
+            try {
+                Directory.CreateDirectory(temporary);
+                var start = new ProcessStartInfo(Path.Combine(Desktop.Lib, "node.exe")) {
+                    Arguments = Quoted(Path.Combine(Desktop.Lib, "download.cjs")) + " " +
+                        Quoted(Cache) + " " + Quoted(temporary) + (wait ? " wait" : " fetch"),
+                    WorkingDirectory = Desktop.Lib, UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+                };
+                start.EnvironmentVariables.Remove("NODE_OPTIONS");
+                start.EnvironmentVariables.Remove("NODE_PATH");
+                process.StartInfo = start;
+                process.Start();
+                download = process;
+                var stderr = process.StandardError.ReadToEndAsync();
+                process.StandardInput.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(input)));
+                process.StandardInput.Close();
+                var serializer = new DataContractJsonSerializer(typeof(DownloadReply));
+                DownloadReply final = null;
+                string line;
+                while ((line = await process.StandardOutput.ReadLineAsync()) != null) {
+                    if (ticket != downloadTicket || closing) continue;
+                    if (line.Length > 8192) throw new InvalidDataException();
+                    using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
+                        var result = (DownloadReply)serializer.ReadObject(stream);
+                        if (result.file != null || result.retry.HasValue || result.error != null) final = result;
+                        else Send("downloadProgress", result.message);
+                    }
+                }
+                await stderr;
+                await Task.Run(() => process.WaitForExit());
+                if (ticket != downloadTicket || closing) return;
+                if (final == null) throw new InvalidDataException();
+                if (final.error != null) Send("downloadError", final.error);
+                else if (final.retry.HasValue)
+                    Send(final.retry.Value ? "canRetry" : "needHistory", final.message);
+                else if (process.ExitCode == 0 && final.file != null) Analyze(final.file);
+                else throw new InvalidDataException();
+            }
+            catch {
+                if (ticket == downloadTicket && !closing)
+                    Send("downloadError", "下载未完成。请检查目录权限、磁盘空间和组件文件。");
+            }
+            finally {
+                if (ticket == downloadTicket) download = null;
+                try { if (!process.HasExited) { process.Kill(); process.WaitForExit(1000); } } catch { }
+                // Only the uniquely named staging folder for this attempt is ours.
+                try {
+                    if (Directory.Exists(temporary) &&
+                        (File.GetAttributes(temporary) & FileAttributes.ReparsePoint) == 0) {
+                        foreach (string file in Directory.GetFiles(temporary)) TryDelete(file);
+                        Directory.Delete(temporary, false);
+                    }
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
     private void SaveCsv(string text)
     {
         if (String.IsNullOrEmpty(text)) throw new InvalidDataException();
@@ -392,6 +510,7 @@ internal sealed class ReviewWindow : Form
         base.OnFormClosing(e);
         if (e.Cancel) return;
         closing = true;
+        CancelDownload();
         Cancel();
         foreach (var file in snapshots) TryDelete(file);
         snapshots.Clear();

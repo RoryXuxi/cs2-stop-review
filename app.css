@@ -243,19 +243,110 @@ h1 span {
   margin: 0 0 30px;
   font-size: 15px;
 }
-.pitch .pick {
+.pitch .pick,
+#download {
   height: 47px;
   font-size: 16px;
   padding: 0 24px;
   border-radius: 9px;
 }
-.pitch .pick svg {
+.pitch .pick svg,
+#download svg {
   height: 20px;
   width: 20px;
 }
 .note {
   margin-top: 13px;
   font-size: 12px;
+}
+.openActions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#download {
+  color: var(--lime);
+  border: 1px solid #57764d;
+  background: #1e3029;
+}
+#download:hover {
+  background: #2a4437;
+}
+#downloadOther {
+  padding: 0 9px;
+}
+#downloadPage label {
+  display: block;
+  margin: 21px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+#shareCode {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid #46586d;
+  border-radius: 9px;
+  background: #0e1620;
+  color: #f3f6ff;
+  font:
+    15px Consolas,
+    monospace;
+  outline: none;
+}
+#shareCode:focus {
+  border-color: #b9e87f;
+  box-shadow: 0 0 0 3px #a0df6417;
+}
+#downloadStatus {
+  border-left: 3px solid var(--lime);
+  background: #202f34;
+  color: #d4eac9;
+  line-height: 1.7;
+  border-radius: 4px;
+  padding: 10px 14px;
+  margin: 15px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#downloadStatus.warning {
+  border-color: #ffd976;
+  color: #ffd490;
+  background: #332c23;
+}
+#downloadPage p {
+  font-size: 13px;
+  margin: 9px 0;
+}
+#downloadPage .controls {
+  margin-top: 22px;
+  padding: 0;
+  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+}
+#downloadPage button {
+  height: 38px;
+}
+#retryMatch {
+  border-color: #86badc;
+  color: #c6e8fa;
+}
+#downloadPage .historyLinks {
+  display: flex;
+  gap: 18px;
+  margin: 5px 0 14px;
+}
+#downloadPage .historyLinks button {
+  color: #b1dafa;
+  border: none;
+  padding: 0;
+  background: transparent;
+  height: 26px;
+  font-size: 14px;
+}
+#downloadPage .historyLinks button:hover {
+  text-decoration: underline;
 }
 footer {
   justify-content: space-between;
