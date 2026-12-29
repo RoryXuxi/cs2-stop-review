@@ -1,8 +1,7 @@
 'use strict';
 const screenEl = $('screen'),
   ctx = screenEl.getContext('2d', { alpha: false });
-const video = $('source'),
-  gold = '#ffda85',
+const gold = '#ffda85',
   lime = '#c2f675',
   light = '#f3f6fa',
   muted = '#bdcddd';
@@ -12,9 +11,11 @@ let world = null,
   playersAt = new Map(),
   eventShots = new Map(),
   mode = 'radar';
-let anchor = null,
-  blobURL = null,
-  start = -192,
+let minimap = null,
+  radarCache = null,
+  showMates = true,
+  wideMap = false;
+let start = -192,
   end = 128,
   cursor = 0,
   playing = false,
@@ -32,6 +33,8 @@ function stageMessage(msg) {
   toggle('stageMessage', !!msg);
   $('eye').disabled = !world;
   $('radar').disabled = !track;
+  $('zoomMap').disabled = !track;
+  $('mates').disabled = !world;
   for (const id of ['play', 'replay', 'rate', 'scrub', 'zero', 'movie']) $(id).disabled = !!msg;
 }
 function resetTrack() {
@@ -44,18 +47,29 @@ function resetTrack() {
   world?.close();
   world = null;
   mode = 'radar';
-  anchor = null;
+  minimap?.close();
+  minimap = null;
+  radarCache = null;
+  arc = [];
   trackFailure = null;
-  if (blobURL) {
-    video.removeAttribute('src');
-    video.load();
-    URL.revokeObjectURL(blobURL);
-    blobURL = null;
-  }
-  $('videoFile').value = '';
+  modeUI();
   selected = null;
   ctx.clearRect(0, 0, 1024, 576);
   stageMessage('正在读取视角、操作和投掷轨迹…');
+}
+function coordinates(d) {
+  let bytes;
+  if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(d.geometry);
+  else {
+    const raw = atob(d.geometry);
+    bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  }
+  if (!d.geometryOrigin) return new Float32Array(bytes.buffer);
+  const q = new Int16Array(bytes.buffer);
+  const xyz = new Float32Array(q.length);
+  for (let i = 0; i < q.length; i++) xyz[i] = d.geometryOrigin[i % 3] + d.geometryUnit[i % 3] * q[i];
+  return xyz;
 }
 async function loadTrack(d) {
   const thisLoad = ++epoch;
@@ -73,16 +87,24 @@ async function loadTrack(d) {
   if (d.geometry) {
     stageMessage('正在构建本机地图的三维视角…');
     try {
+      const xyz = coordinates(d);
+      if (!xyz.length || xyz.length % 9) throw Error('invalid map');
+      minimap = window.makeMinimap(xyz, match.map);
       const lib = await import('./world.js');
       if (thisLoad !== epoch) return;
-      world = lib.openWorld(d.geometry, match.map);
+      world = lib.openWorld(xyz, match.map);
     } catch (err) {
       world = null;
       d.terrainError = '当前设备无法显示三维视角';
     }
   }
   if (thisLoad !== epoch) return;
-  track = { places: d.places, arcs: d.arcs || {}, hop: d.hop };
+  track = {
+    names: new Map(match.players.map((p) => [p.slot, p.name])),
+    places: d.places,
+    arcs: d.arcs || {},
+    hop: d.hop,
+  };
   frames = map;
   playersAt = crowd;
   eventShots = new Map(player.shots.map((s) => [s.t, s]));
@@ -99,7 +121,8 @@ function others(t) {
   const people = [];
   if (!a) return people;
   for (const [id, p] of a) {
-    const q = b?.get(id) || p,
+    const next = b?.get(id),
+      q = next?.[6] === p[6] ? next : p,
       d = (t - t0) / gap;
     const distance = Math.hypot(q[2] - p[2], q[3] - p[3], q[4] - p[4]);
     const mix = (i) => p[i] + (q[i] - p[i]) * (distance < 160 ? d : 0);
@@ -166,120 +189,6 @@ function flashStar(x, y, time) {
   ctx.stroke();
   ctx.restore();
 }
-function drawRadar(f, crowd, t, flash) {
-  const focus = frames.get(selected.t) || f,
-    coords = [[focus[1], focus[2]]];
-  const source = crowd.find((p) => p.id === flash?.actor);
-  if (flash?.pos) coords.push(flash.pos);
-  if (flash && source) coords.push([source.x, source.y]);
-  if (arc.length) coords.push([arc[0][1], arc[0][2]]);
-  for (let n = start; n <= end; n += 16) {
-    const row = frames.get(selected.t + n);
-    if (row) coords.push([row[1], row[2]]);
-  }
-  const x0 = Math.min(...coords.map((p) => p[0])),
-    x1 = Math.max(...coords.map((p) => p[0])),
-    y0 = Math.min(...coords.map((p) => p[1])),
-    y1 = Math.max(...coords.map((p) => p[1]));
-  const scale = Math.min(730 / (x1 - x0 + 230), 335 / (y1 - y0 + 230), 0.86),
-    cx = (x1 + x0) / 2,
-    cy = (y1 + y0) / 2;
-  const point = (x, y) => [512 + (x - cx) * scale, 270 - (y - cy) * scale];
-  const ground = ctx.createRadialGradient(512, 280, 20, 512, 280, 540);
-  ground.addColorStop(0, '#233542');
-  ground.addColorStop(1, '#101a25');
-  rect(0, 0, 1024, 576, ground, 0);
-  const grid = scale < 0.24 ? 256 : 128;
-  for (let x = Math.floor((cx - 540 / scale) / grid) * grid; x < cx + 540 / scale; x += grid)
-    poly([point(x, cy + 310 / scale), point(x, cy - 320 / scale)], '#43566660', 1);
-  for (let y = Math.floor((cy - 315 / scale) / grid) * grid; y < cy + 315 / scale; y += grid)
-    poly([point(cx - 530 / scale, y), point(cx + 530 / scale, y)], '#43566660', 1);
-  const playerXY = point(f[1], f[2]);
-  const orientation = (-(f[4] || 0) * Math.PI) / 180;
-  ctx.save();
-  ctx.translate(...playerXY);
-  ctx.rotate(orientation);
-  const cone = ctx.createRadialGradient(0, 0, 2, 0, 0, 280);
-  cone.addColorStop(0, '#a7e57544');
-  cone.addColorStop(1, '#91ed5500');
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, 280, -0.84, 0.84);
-  ctx.closePath();
-  ctx.fillStyle = cone;
-  ctx.fill();
-  poly(
-    [
-      [0, 0],
-      [240, 0],
-    ],
-    '#c2f67580',
-    1.5,
-  );
-  ctx.restore();
-  const path = [];
-  for (let u = selected.t + start; u <= t; u++) {
-    const row = frames.get(u);
-    if (!row) {
-      poly(path, lime, 3);
-      path.length = 0;
-      continue;
-    }
-    path.push(point(row[1], row[2]));
-  }
-  poly(path, lime, 3);
-  for (const p of crowd) {
-    const isSource = p.id === flash?.actor,
-      col = isSource ? gold : p.team === f[9] ? '#77c4fc' : '#ff9880';
-    const [x, y] = point(p.x, p.y);
-    if (x < 0 || x > 1024 || y < 0 || y > 576) continue;
-    dot(x, y, 12, '#101a21');
-    dot(x, y, 9, col);
-    const v = (-p.yaw * Math.PI) / 180;
-    poly(
-      [
-        [x, y],
-        [x + 18 * Math.cos(v), y + 18 * Math.sin(v)],
-      ],
-      col,
-      3,
-    );
-    if (isSource) {
-      rect(x - 70, y + 18, 140, 29, '#0c141eef');
-      textAt(flash.from, x, y + 32, 16, gold, 'center', 126);
-    }
-  }
-  if (flash?.pos) {
-    const tail = arc.filter((k) => k[0] <= t);
-    if (tail.length) {
-      const points = tail.map((k) => point(k[1], k[2]));
-      poly(points, gold, 3.4);
-      if (t < flash.t) dot(...points.at(-1), 7, gold);
-    }
-    if (t >= flash.t) flashStar(...point(...flash.pos), t - flash.t);
-  }
-  dot(...playerXY, 15, '#112617');
-  dot(...playerXY, 11, lime);
-  textAt('你', playerXY[0], playerXY[1] - 26, 17, lime, 'center');
-  rect(26, 82, 135, 96, '#0b151fcf');
-  for (const [i, desc, c] of [
-    [0, '所选玩家', lime],
-    [1, '队友 / 对手', '#8fd0ff'],
-    [2, '闪光弹', gold],
-  ]) {
-    dot(43, 101 + i * 29, 5, c);
-    if (i === 1) dot(54, 130, 5, '#ff9880');
-    textAt(desc, 64, 101 + i * 29, 15);
-  }
-  textAt('北 ↑', 966, 99, 16, muted, 'right');
-}
-function fitVideo() {
-  if (video.readyState < 2) return;
-  const scale = Math.min(1024 / video.videoWidth, 576 / video.videoHeight);
-  const w = video.videoWidth * scale,
-    h = video.videoHeight * scale;
-  ctx.drawImage(video, (1024 - w) / 2, (576 - h) / 2, w, h);
-}
 function renderFrame() {
   if (!track || !selected) return;
   const t = selected.t + cursor,
@@ -291,22 +200,22 @@ function renderFrame() {
     f ??= frames.get(selected.t);
   }
   rect(0, 0, 1024, 576, '#0d141d', 0);
-  if (mode === 'video') {
-    if (inMovie(t)) fitVideo();
-    else textAt('录屏未覆盖这一帧', 512, 288, 25, muted, 'center');
-  } else if (f) {
+  let fromEye = false;
+  if (f) {
     const crowd = others(t);
     if (mode === 'eye' && world && f[4] != null && f[5] != null) {
       try {
-        const point = world.draw(
+        world.draw(
           ctx,
           f,
           crowd,
-          flash,
           t,
-          arc.find((point) => point[0] === t),
+          arc.find((p) => p[0] === t),
+          showMates,
         );
-        if (cursor >= 0 && cursor < 26 && point) flashStar(point[0], point[1], cursor);
+        flight(t, flash);
+        mateTags(f, crowd, flash);
+        fromEye = true;
         for (const [x, y] of [
           [1, 0],
           [-1, 0],
@@ -343,51 +252,62 @@ function renderFrame() {
     }
   } else textAt('没有这一帧的位置数据', 512, 288, 23, muted, 'center');
   const dark = '#09111de0',
-    caption =
-      mode === 'video' ? '本机录屏' : mode === 'eye' && world && f?.[4] != null ? '3D 视角重建' : '俯视轨迹';
-  rect(23, 19, 393, 44, dark);
-  textAt(caption, 39, 41, 18, lime, 'left', 117, 700);
+    caption = fromEye ? '第一视角' : radarCache?.terrain ? '战术小地图' : '网格示意',
+    team = f?.[9] ?? selected.side;
+  rect(23, 19, 414, 44, dark);
+  textAt(caption, 39, 41, 18, lime, 'left', 102, 700);
+  textAt(sideName(team), 150, 41, 17, sideInk(team), 'left', 74, 680);
   textAt(
     nameOf(match) +
       '　' +
       roundNum(selected) +
       '　' +
       time(selected.dt == null ? null : Math.max(0, selected.dt + cursor)),
-    177,
+    229,
     41,
-    18,
+    17,
     light,
     'left',
-    223,
+    193,
   );
   const shots = around.filter((s) => s.t <= t && t - s.t < 7),
     fire = shots.at(-1);
   const active = player.blinds.filter((e) => e.t <= t && e.stop > t);
-  if (flash && mode !== 'video') {
+  if (flash) {
     if (cursor >= 0 && t < flash.stop) {
       const progress = (flash.stop - t) / Math.max(1, flash.stop - flash.t);
       rect(0, 0, 1024, 576, 'rgba(251,220,152,' + (0.05 + 0.15 * progress) + ')', 0);
       rect(0, 0, 1024 * progress, 6, gold, 0);
     }
-    if (flash.pos && f) {
-      const a = Math.atan2(flash.pos[1] - f[2], flash.pos[0] - f[1]) - (f[4] * Math.PI) / 180;
-      if (cursor >= 0 && t < Math.max(flash.stop, flash.t + 28)) {
-        const x = 512 - 170 * Math.sin(a),
-          y = 285 - 80 * Math.cos(a);
-        const direction = flash.angle == null ? '爆闪' : flash.angle > 90 ? '身后爆闪' : '前方爆闪';
-        rect(x - 65, y - 17, 130, 34, dark);
-        textAt(direction, x, y, 17, gold, 'center');
-      }
-    }
   }
   if (active.length) {
-    rect(301, 86, 422, 36, dark);
-    textAt('受闪中  ·  ' + active.map((e) => e.from).join(' + '), 512, 104, 18, gold, 'center', 392, 600);
+    const direction =
+      flash && t >= flash.t && t < flash.stop && flash.angle != null
+        ? flash.angle > 90
+          ? '背身受闪'
+          : '正面受闪'
+        : '受闪中';
+    rect(308, 77, 408, 34, dark);
+    textAt(
+      direction + '  ·  ' + active.map((e) => e.from).join(' + '),
+      512,
+      94,
+      17,
+      gold,
+      'center',
+      388,
+      600,
+    );
   }
   // The overlay remains part of a saved video, including the reconstruction disclosure.
   const offset = cursor === 0 ? '事件帧' : (cursor > 0 ? '+' : '−') + Math.abs(cursor / 64).toFixed(2) + ' s';
   const title = flash
-    ? family[flash.kind] + '  ·  ' + flash.from + '  →  ' + player.name
+    ? family[flash.kind] +
+      '  ·  ' +
+      (flash.check === 'conflict' ? '' : sideName(flash.fromSide) + '  ') +
+      flash.from +
+      '  →  ' +
+      player.name
     : player.name + '  ·  ' + guns[selected.w][0] + '  ·  ' + shotLabel(selected);
   rect(22, 459, 610, 99, dark, 10);
   textAt(title, 39, 483, 21, flash ? gold : lime, 'left', 560, 650);
@@ -401,7 +321,13 @@ function renderFrame() {
     : '开枪 ' + speed(selected.v[mid]) + ' u/s    参考线 ' + speed(limitFor(selected, strict)) + ' u/s';
   textAt(value, 39, 514, 17, light);
   textAt(
-    'Tick ' + selected.t + '   /   ' + offset + '     ' + (mode === 'video' ? '按录屏对时' : '录像数据示意'),
+    'Tick ' +
+      selected.t +
+      '   /   ' +
+      offset +
+      '     ' +
+      'Demo 重建　·　' +
+      (track.places?.[f?.[13]] || '位置未知'),
     39,
     541,
     16,
@@ -501,12 +427,17 @@ function wave() {
 function modeUI() {
   chosen('eye', mode === 'eye');
   chosen('radar', mode === 'radar');
-  chosen('recording', mode === 'video');
+  toggle('mates', mode === 'eye');
+  toggle('zoomMap', mode === 'radar');
+  chosen('mates', showMates);
+  chosen('zoomMap', wideMap);
+  $('mates').setAttribute('aria-pressed', String(showMates));
+  $('zoomMap').setAttribute('aria-pressed', String(wideMap));
+  set('zoomMap', wideMap ? '近景' : '大范围');
 }
 function changeView(v) {
   mode = v;
   modeUI();
-  if (v !== 'video') video.pause();
   renderFrame();
 }
 function cue(s, auto) {
@@ -522,33 +453,19 @@ function cue(s, auto) {
   $('scrub').max = end;
   around = player.shots.filter((x) => x.t >= s.t + start && x.t <= s.t + end);
   arc = track.arcs[s.t + '/' + s.entity] || [];
-  if (mode === 'video' && !inMovie(s.t)) {
-    mode = world ? 'eye' : 'radar';
-    notify('这条记录超出了录屏范围，已切换到 Demo 回放。');
-  }
+  radarCache = null;
   modeUI();
   seek(auto ? start : 0);
   if (auto && !$('modal').open) play();
 }
-function inMovie(t) {
-  return (
-    anchor !== null &&
-    Number.isFinite(video.duration) &&
-    t / 64 + anchor >= 0 &&
-    t / 64 + anchor < video.duration
-  );
-}
 function seek(offset) {
   stop();
   cursor = Math.max(start, Math.min(end, offset));
-  if (mode === 'video' && inMovie(selected.t + cursor))
-    video.currentTime = (selected.t + cursor) / 64 + anchor;
   renderFrame();
 }
 function stop() {
   cancelAnimationFrame(anim);
   playing = false;
-  video.pause();
   $('play').innerHTML = icon('startIcon');
 }
 function play() {
@@ -559,25 +476,9 @@ function play() {
   baseTick = cursor;
   const rate = exportSession ? 1 : Number($('rate').value);
   $('play').innerHTML = icon('pause');
-  let wasIn = false;
   function step(now) {
     if (!playing) return;
     const next = Math.min(end, baseTick + Math.floor(Math.max(0, now - clockStart) * 0.064 * rate));
-    if (mode === 'video') {
-      const t = selected.t + next,
-        inside = inMovie(t);
-      if (inside && !wasIn) {
-        video.currentTime = t / 64 + anchor;
-        video.playbackRate = rate;
-        video.play().catch(() => {
-          if (playing && mode === 'video') notify('无法播放所选录屏，请检查格式。');
-        });
-      }
-      if (!inside && wasIn) video.pause();
-      wasIn = inside;
-      if (inside && !video.seeking && Math.abs(video.currentTime - (t / 64 + anchor)) > 0.25)
-        video.currentTime = t / 64 + anchor;
-    }
     if (next !== cursor || now === clockStart) {
       cursor = next;
       renderFrame();
@@ -617,64 +518,17 @@ $('rate').onchange = () => {
 };
 on('eye', () => changeView('eye'));
 on('radar', () => changeView('radar'));
-on('recording', () => {
-  if (!selected || !track) return;
-  const s = selected;
-  set(
-    'videoHint',
-    roundNum(s) +
-      '　回合已过 ' +
-      time(s.dt) +
-      '　·　' +
-      (tab === 'flash' ? '闪光弹爆开' : '武器开火') +
-      '　·　Tick ' +
-      s.t,
-  );
-  openDialog('syncPage', '对齐本地录屏');
-  $('sync').disabled = !Number.isFinite(video.duration);
-  if (anchor != null && inMovie(s.t)) video.currentTime = s.t / 64 + anchor;
+on('mates', () => {
+  showMates = !showMates;
+  modeUI();
+  renderFrame();
 });
-$('videoFile').onchange = () => {
-  const file = $('videoFile').files[0];
-  if (!file) return;
-  video.pause();
-  anchor = null;
-  if (mode === 'video') changeView(world ? 'eye' : 'radar');
-  if (blobURL) URL.revokeObjectURL(blobURL);
-  blobURL = URL.createObjectURL(file);
-  video.src = blobURL;
-  video.load();
-  $('sync').disabled = true;
-};
-video.onloadedmetadata = () => {
-  $('sync').disabled = !Number.isFinite(video.duration);
-};
-video.onseeked = () => {
-  if (mode === 'video' && !playing && !$('modal').open) renderFrame();
-};
-video.onerror = () => {
-  if (blobURL) {
-    set('videoHint', '无法读取这份视频，请换用 H.264 MP4 或 WebM 文件。');
-    $('sync').disabled = true;
-  }
-};
-on('backFrame', () => {
-  video.pause();
-  if (video.readyState >= 1) video.currentTime = Math.max(0, video.currentTime - 0.05);
+on('zoomMap', () => {
+  wideMap = !wideMap;
+  radarCache = null;
+  modeUI();
+  renderFrame();
 });
-on('nextFrame', () => {
-  video.pause();
-  if (video.readyState >= 1) video.currentTime += 0.05;
-});
-on('sync', () => {
-  video.pause();
-  anchor = video.currentTime - selected.t / 64;
-  $('modal').close();
-  changeView('video');
-  seek(0);
-  notify('已按这次事件对齐。点重播，或切到其他记录查看同步片段。');
-});
-$('modal').onclose = () => video.pause();
 function finishMovie(cancelled = false) {
   const data = exportSession;
   if (!data) return;

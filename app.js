@@ -82,7 +82,7 @@ function page(id) {
 }
 function openDialog(id, title) {
   stop();
-  for (const name of ['helpPage', 'syncPage', 'previewPage']) toggle(name, name === id);
+  for (const name of ['helpPage', 'previewPage']) toggle(name, name === id);
   set('modalTitle', title);
   $('modal').showModal();
   $('modal').scrollTop = 0;
@@ -399,12 +399,14 @@ function csv() {
       '地图',
       '文件名日期',
       '受闪者或开枪者',
+      '事件时阵营',
       '回合',
       '回合已过秒数',
       'Tick',
       ...(flash
         ? [
             '投掷者',
+            '投手爆闪时阵营',
             '关系',
             '标称秒数',
             '新增覆盖估计秒数',
@@ -422,12 +424,14 @@ function csv() {
       match.map,
       match.date,
       player.name,
+      sideName(s.side),
       s.r,
       s.dt == null ? '' : (s.dt / 64).toFixed(3),
       s.t,
       ...(flash
         ? [
             s.from,
+            sideName(s.check === 'conflict' || s.check === 'unknown' ? null : s.fromSide),
             family[s.kind],
             s.dur?.toFixed(4),
             s.added?.toFixed(4),

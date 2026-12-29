@@ -171,8 +171,7 @@ export function scenery(renderer, scene, geometry, map) {
   );
   sky.renderOrder = -1;
   // Group terrain by position so the camera skips most off-screen faces.
-  const pts = geometry.attributes.position.array,
-    normals = geometry.attributes.normal.array;
+  const pts = geometry.attributes.position.array;
   const bins = new Map();
   for (let i = 0; i < pts.length; i += 9) {
     const x = Math.floor((pts[i] + pts[i + 3] + pts[i + 6]) / 2148);
@@ -183,17 +182,31 @@ export function scenery(renderer, scene, geometry, map) {
   }
   for (const bin of bins.values()) {
     const pos = new Float32Array(bin.length * 9),
-      normal = new Float32Array(bin.length * 9);
+      normal = new Int8Array(bin.length * 9);
+    // Flat faces share one normal. Pack it per vertex in each visible tile,
+    // avoiding a second full-size floating point copy on very large maps.
     for (let j = 0; j < bin.length; j++) {
       const p = bin[j];
-      for (let k = 0; k < 9; k++) {
-        pos[j * 9 + k] = pts[p + k];
-        normal[j * 9 + k] = normals[p + k];
+      const ax = pts[p + 3] - pts[p],
+        ay = pts[p + 4] - pts[p + 1],
+        az = pts[p + 5] - pts[p + 2];
+      const bx = pts[p + 6] - pts[p],
+        by = pts[p + 7] - pts[p + 1],
+        bz = pts[p + 8] - pts[p + 2];
+      const nx = ay * bz - az * by,
+        ny = az * bx - ax * bz,
+        nz = ax * by - ay * bx;
+      const gain = 127 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      for (let k = 0; k < 9; k++) pos[j * 9 + k] = pts[p + k];
+      for (let k = j * 9; k < j * 9 + 9; k += 3) {
+        normal[k] = Math.round(nx * gain);
+        normal[k + 1] = Math.round(ny * gain);
+        normal[k + 2] = Math.round(nz * gain);
       }
     }
     const part = new T.BufferGeometry();
     part.setAttribute('position', new T.BufferAttribute(pos, 3));
-    part.setAttribute('normal', new T.BufferAttribute(normal, 3));
+    part.setAttribute('normal', new T.BufferAttribute(normal, 3, true));
     part.computeBoundingSphere();
     scene.add(new T.Mesh(part, mat));
   }

@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { flashesFrom } = require('./flashes.cjs');
+const { flashesFrom, flashArcsFor } = require('./flashes.cjs');
 function record(t = 100, values = {}) {
   return {
     event_name: 'player_blind',
@@ -91,6 +91,9 @@ test('受闪期间阵亡和回合结束都截断新增时间', () => {
   const a = events(
     record(100),
     { event_name: 'player_death', tick: 148, user_steamid: '23' },
+    { event_name: 'round_end', tick: 200 },
+    { event_name: 'round_start', tick: 280, round: 2 },
+    { event_name: 'round_freeze_end', tick: 350 },
     record(400),
     { event_name: 'round_end', tick: 432 },
     record(490),
@@ -102,13 +105,127 @@ test('受闪期间阵亡和回合结束都截断新增时间', () => {
   );
   assert.equal(a[0].death, 148);
 });
-test('忽略热身和冻结时间，保留缺失的角度和时长为未知', () => {
+test('忽略热身和冻结时间，缺少角度时只要确有致盲就保留', () => {
   const a = events(
     record(100, { is_warmup_period: true }),
     record(120, { is_freeze_period: true }),
-    record(200, { blind_duration: undefined }),
+    record(200),
   );
   assert.equal(a.length, 1);
   assert.equal(a[0].angle, null);
-  assert.equal(a[0].added, null);
+  assert.equal(a[0].added, 2);
+});
+
+test('爆炸或投掷不等于本人被闪，拒绝零、负值、缺失或非有限时长', () => {
+  const invalid = [0, -0, -1, null, undefined, NaN, Infinity, -Infinity, '1', true];
+  const list = invalid.flatMap((blind_duration, i) => [blast(100 + i), record(100 + i, { blind_duration })]);
+  assert.deepEqual(events(blast(70), record(80, { event_name: 'weapon_fire' }), ...list), []);
+  const [e] = events(blast(), record(100, { blind_duration: 0 }), record(100, { blind_duration: 0.02 }));
+  assert.equal(e.dur, 0.02);
+  assert.equal(e.angle, 180);
+  assert.equal(e.check, 'both');
+});
+
+test('同颗闪只记真实受闪者，正时长叠闪即使没有新增时间也保留', () => {
+  const out = flashesFrom([
+    { event_name: 'round_start', tick: 1, round: 1 },
+    blast(),
+    record(100, { user_steamid: '33', blind_duration: 0 }),
+    record(100, { user_steamid: '23', blind_duration: 4 }),
+    record(100, { user_steamid: '34', blind_duration: 1 }),
+    blast(164),
+    record(164, { user_steamid: '23', blind_duration: 3 }),
+  ]);
+  assert.deepEqual(
+    out.map((b) => b.id),
+    ['23', '34', '23'],
+  );
+  assert.deepEqual(
+    out.map((b) => b.entry.added),
+    [4, 1, 0],
+  );
+  assert.deepEqual(
+    out.map((b) => b.entry.overlap),
+    [true, false, true],
+  );
+});
+
+test('缺失存活标识时用阵亡记录补判，新回合换边和重生后清除死亡状态', () => {
+  const a = events(
+    { event_name: 'player_death', user_steamid: '23', tick: 99 },
+    record(100),
+    { event_name: 'player_spawn', user_steamid: '23', tick: 130 },
+    record(135),
+    { event_name: 'player_death', user_steamid: '23', tick: 150 },
+    record(160),
+    { event_name: 'round_end', tick: 220 },
+    { event_name: 'round_start', tick: 300, round: 2 },
+    { event_name: 'round_freeze_end', tick: 380 },
+    record(400, { user_team_num: 3, attacker_team_num: 3 }),
+  );
+  assert.deepEqual(
+    a.map((e) => [e.t, e.side, e.fromSide, e.kind]),
+    [
+      [135, 2, 2, 'mate'],
+      [400, 3, 3, 'mate'],
+    ],
+  );
+  assert.equal(a[1].dt, 20);
+  assert.equal(a[1].r, 2);
+});
+
+test('结算后的死亡不属于被闪期间，结算后的致盲也不计', () => {
+  const a = events(
+    record(),
+    { event_name: 'round_end', tick: 116 },
+    { event_name: 'player_death', user_steamid: '23', tick: 120 },
+    record(140, { user_is_alive: true }),
+  );
+  assert.equal(a.length, 1);
+  assert.equal(a[0].death, null);
+  assert.equal(a[0].added, 0.25);
+});
+
+function point(tick, x, extra = {}) {
+  return {
+    tick,
+    x,
+    y: 0,
+    z: 40,
+    grenade_type: 'CFlashbangProjectile',
+    grenade_entity_id: 105,
+    steamid: '22',
+    ...extra,
+  };
+}
+
+test('没有本人有效受闪记录、缺少双重确认或时长无效时不解析任何抛物线', () => {
+  const skip = () => assert.fail('不应解析飞行物');
+  const [entry] = events(blast(), record());
+  const b = { id: '23', entry, source: '22' };
+  assert.deepEqual(flashArcsFor([b], '24', 192, skip), {});
+  for (const patch of [{ dur: 0 }, { dur: null }, { check: 'event' }, { check: 'conflict' }, { pos: null }]) {
+    assert.deepEqual(flashArcsFor([{ ...b, entry: { ...entry, ...patch } }], '23', 192, skip), {});
+  }
+});
+
+test('同实体重复利用时只取本人被闪对应的连续轨迹，核对投手、时刻和爆点', () => {
+  const [entry] = events(blast(), record());
+  const matches = (points) => flashArcsFor([{ id: '23', source: '22', entry }], '23', 192, () => points);
+  const good = [point(99, 0), point(98, 8)];
+  assert.deepEqual(matches([point(80, 12), point(97, 128), ...good, point(100, 12)]), {
+    '100/105': [
+      [98, 8, 0, 40],
+      [99, 0, 0, 40],
+    ],
+  });
+  for (const bad of [
+    good.map((p) => ({ ...p, steamid: '33' })),
+    good.map((p) => ({ ...p, grenade_entity_id: 120 })),
+    good.map((p) => ({ ...p, grenade_type: 'CSmokeGrenadeProjectile' })),
+    [point(98, 30), point(99, 24)],
+    [point(92, 1), point(93, 0)],
+    [point(99, 0)],
+  ])
+    assert.deepEqual(matches(bad), {});
 });

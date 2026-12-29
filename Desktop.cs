@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("CS2 急停复盘")]
 [assembly: AssemblyProduct("CS2 急停复盘")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
 
 internal static class Desktop
 {

@@ -83,6 +83,8 @@ async function shell() {
     'world.js',
     'scenery.js',
     'operator.js',
+    'minimap.js',
+    'tactics.js',
     'replay.js',
     'card.js',
   ])

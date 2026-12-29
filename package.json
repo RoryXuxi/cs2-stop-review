@@ -1,6 +1,6 @@
 {
   "name": "cs2-stop-review",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "CS2 赛后录像复盘，自动定位队友闪光、回看第一视角与逐枪急停。",
   "author": "RoryXuxi",
   "license": "MIT",

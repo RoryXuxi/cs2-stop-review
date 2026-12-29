@@ -4,7 +4,7 @@ import * as T from './three.module.min.js';
 const rad = Math.PI / 180;
 const look = new T.Vector3();
 let renderer;
-export function openWorld(base64, map) {
+export function openWorld(array, map) {
   if (!renderer) {
     renderer = new T.WebGLRenderer({
       antialias: true,
@@ -21,14 +21,9 @@ export function openWorld(base64, map) {
   cam.up.set(0, 0, 1);
   scene.background = new T.Color(0xa0c3db);
   scene.fog = new T.FogExp2(0xb6cfde, 0.00039);
-  const bytes = Uint8Array.fromBase64
-    ? Uint8Array.fromBase64(base64)
-    : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  const array = new Float32Array(bytes.buffer);
   if (array.length % 9) throw Error('invalid faces');
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(array, 3));
-  geo.computeVertexNormals();
   const areas = scenery(renderer, scene, geo, map);
   const light = new T.HemisphereLight(0xe2edff, 0x84939e, 1.9);
   light.position.set(0, 0, 1);
@@ -39,6 +34,7 @@ export function openWorld(base64, map) {
   const fill = new T.DirectionalLight(0xc4dcff, 1.05);
   fill.position.set(430, -260, 300);
   scene.add(fill);
+  for (const lamp of [light, sun, fill]) lamp.layers.enable(2);
   const figures = [];
   const grenade = new T.Mesh(
     new T.CylinderGeometry(1.8, 1.8, 6.1, 10),
@@ -47,8 +43,27 @@ export function openWorld(base64, map) {
   const ring = new T.Mesh(new T.TorusGeometry(5, 0.72, 6, 24), new T.MeshBasicMaterial({ color: 0xffcf67 }));
   scene.add(grenade, ring);
   const pt = new T.Vector3();
+  const mask = new T.MeshBasicMaterial({
+    color: 0x57d3ff,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    depthFunc: T.GreaterDepth,
+    fog: false,
+    toneMapped: false,
+  });
+  // Return camera space coordinates. Segments are clipped before perspective division.
+  function cameraPoint(x, y, z) {
+    pt.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+    return [
+      pt.x * 512 * cam.projectionMatrix.elements[0],
+      -pt.y * 288 * cam.projectionMatrix.elements[5],
+      -pt.z,
+    ];
+  }
   return {
-    draw(ctx, f, others, flash, tick, projectile) {
+    cameraPoint,
+    draw(ctx, f, others, tick, projectile, showMates) {
       const yaw = f[4] * rad,
         pitch = f[5] * rad;
       cam.position.set(f[1], f[2], f[3] + 64 - 18 * (f[6] || 0));
@@ -64,34 +79,51 @@ export function openWorld(base64, map) {
         ring.quaternion.copy(cam.quaternion);
         ring.scale.setScalar(Math.max(1, cam.position.distanceTo(ring.position) / 340));
       }
-      let count = 0;
+      let count = 0,
+        highlight = false;
       for (const p of others) {
-        if (Math.hypot(p.x - f[1], p.y - f[2]) > 4600) continue;
+        if (p.team !== 2 && p.team !== 3) continue;
         if (!figures[count]) {
           const man = mannequin();
           figures.push(man);
           scene.add(man.figure);
         }
-        figures[count++].update(p, p.team === f[9], p.id === flash?.actor, tick);
+        const ally = showMates && p.team === f[9];
+        figures[count++].update(p, tick, ally);
+        highlight ||= ally;
       }
       for (; count < figures.length; count++) figures[count].figure.visible = false;
       areas.update(cam, others);
       renderer.render(scene, cam);
+      const bg = scene.background;
+      try {
+        scene.background = null;
+        renderer.autoClear = false;
+        if (highlight) {
+          // Compare to terrain only. A teammate's backpack must not hide their own body.
+          cam.layers.set(1);
+          mask.color.setHex(f[9] === 3 ? 0x5bc6ff : 0xffb44b);
+          scene.overrideMaterial = mask;
+          renderer.render(scene, cam);
+        }
+        scene.overrideMaterial = null;
+        cam.layers.set(2);
+        renderer.render(scene, cam);
+      } finally {
+        scene.overrideMaterial = null;
+        cam.layers.set(0);
+        renderer.autoClear = true;
+        scene.background = bg;
+      }
       if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
       ctx.drawImage(renderer.domElement, 0, 0);
-      if (flash?.pos) {
-        pt.fromArray(flash.pos).project(cam);
-        return pt.z >= -1 && pt.z <= 1 && Math.abs(pt.x) < 1 && Math.abs(pt.y) < 1
-          ? [512 * (1 + pt.x), 288 * (1 - pt.y)]
-          : null;
-      }
-      return null;
     },
     close() {
       scene.traverse((child) => {
         child.geometry?.dispose();
         child.material?.dispose();
       });
+      mask.dispose();
       areas.close();
       scene.clear();
       renderer.renderLists.dispose();

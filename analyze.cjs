@@ -19,6 +19,7 @@ function readEvents(demo) {
       'weapon_fire',
       'player_hurt',
       'player_death',
+      'player_spawn',
       'player_blind',
       'flashbang_detonate',
     ],
@@ -160,6 +161,8 @@ function sample(demo, shots, teamTick, blinds, slots) {
     player.shots.push({
       t: s.t,
       r: s.r,
+      // player.team is the opening side for the roster, not the side after halftime.
+      side: [2, 3].includes(s.team) ? s.team : (a.team_num[now] ?? null),
       w: s.w,
       dt: s.dt,
       seq,
@@ -188,8 +191,7 @@ function sample(demo, shots, teamTick, blinds, slots) {
 }
 function validate(demo) {
   const stat = fs.statSync(demo);
-  if (!stat.isFile() || path.extname(demo).toLowerCase() !== '.dem')
-    throw Error('请选择已解压的 .dem 文件。');
+  if (!stat.isFile() || path.extname(demo).toLowerCase() !== '.dem') throw Error('请选择已解压的 .dem 文件。');
   const fd = fs.openSync(demo, 'r'),
     head = Buffer.alloc(8);
   try {

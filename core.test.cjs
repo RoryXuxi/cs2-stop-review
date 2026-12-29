@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { grade, limitFor, mid } = require('./core.js');
+const { encodeGeometry } = require('./engine.cjs');
 
 // 默认构造一次在地面匀速移动时的开枪事件，速度单位为 u/s。
 function shot(speed, overrides = {}) {
@@ -131,4 +132,39 @@ test('缺失着地状态和特殊移动均待确认', () => {
   assert.equal(grade(shot(120, { after: undefined })), 'na');
   assert.equal(grade(shot(0, { other: true })), 'na');
   assert.equal(grade(shot(120, { other: true, air: true, after: true })), 'na');
+});
+
+test('小地图保留浮点坐标和视图范围，拒绝非有限、越界和残缺三角形', () => {
+  const xyz = new Float32Array([888, 0, 0, 0, 5, 0, 0, 0, 9.5, 0, 999]).subarray(1, 10);
+  const result = encodeGeometry(xyz);
+  assert.equal(result.geometryOrigin, undefined);
+  const raw = Buffer.from(result.geometry, 'base64');
+  assert.deepEqual(raw, Buffer.from(xyz.buffer, xyz.byteOffset, xyz.byteLength));
+  for (const bad of [null, new Uint8Array(9), new Float32Array(), new Float32Array(8)]) {
+    assert.ok(encodeGeometry(bad).terrainError);
+  }
+  for (const value of [NaN, -Infinity, Infinity, 1000001]) {
+    xyz[8] = value;
+    assert.ok(encodeGeometry(xyz).terrainError);
+  }
+});
+
+test('大地图逐轴压缩为有符号偏移，误差不超过半个步长，拒绝超过 96 MiB 的数据', () => {
+  const cap = 48 * 1024 * 1024;
+  // Use one buffer for the oversized input and the valid, just-over-48-MiB slice.
+  const full = new Float32Array((Math.floor((2 * cap) / 36) + 1) * 9);
+  assert.ok(encodeGeometry(full).terrainError);
+  const xyz = full.subarray(0, (Math.floor(cap / 36) + 1) * 9);
+  xyz.set([-12345, -472, 0, 8789, 551, 0, -742.32, 24.3, 0]);
+  const { geometry, geometryOrigin, geometryUnit } = encodeGeometry(xyz);
+  assert.deepEqual(geometryOrigin, [-1778, 39.5, 0]);
+  assert.deepEqual(geometryUnit, [21134 / 65534, 1 / 16, 1 / 16]);
+  const raw = Buffer.from(geometry, 'base64');
+  assert.equal(raw.byteLength, xyz.byteLength / 2);
+  assert.ok(raw.byteLength <= cap);
+  for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, xyz.length - 3, xyz.length - 2, xyz.length - 1]) {
+    const axis = i % 3;
+    const value = geometryOrigin[axis] + raw.readInt16LE(i * 2) * geometryUnit[axis];
+    assert.ok(Math.abs(value - xyz[i]) <= geometryUnit[axis] / 2 + 1e-8);
+  }
 });

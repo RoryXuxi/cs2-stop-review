@@ -1,7 +1,7 @@
 CS2 Stop Review · local terrain support
 
 terrain.cjs is a native Node.js implementation of the subset of VPK v2,
-KV3 v5 and Rubikon world collision used by this viewer. Its format references
+KV3 v4/v5 and Rubikon world collision used by this viewer. Its format references
 are ValveResourceFormat (Source 2 Viewer), in particular BinaryKV3.cs,
 BinaryKV3.NodeType.cs and RubikonPhysics/Shapes/Hull.cs.
 https://github.com/ValveResourceFormat/ValveResourceFormat

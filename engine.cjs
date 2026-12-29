@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { analyze, readEvents, validate, parser } = require('./analyze.cjs');
+const { flashArcsFor } = require('./flashes.cjs');
 const before = 192,
   after = 128,
   hop = 8;
@@ -49,30 +49,54 @@ function findMap(name) {
     if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
   }
 }
+// Keep the binary part of a single response within 48 MiB. Small triangle
+// lists retain their original float representation. Larger ones carry signed
+// offsets in axis-specific units, decoded as origin + offset * unit.
+function encodeGeometry(xyz) {
+  const cap = 48 * 1024 * 1024;
+  if (!(xyz instanceof Float32Array) || !xyz.length || xyz.length % 9 || xyz.byteLength > 2 * cap)
+    return { terrainError: '地图几何量超出当前版本支持范围' };
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < xyz.length; i++) {
+    const axis = i % 3,
+      x = xyz[i];
+    if (!Number.isFinite(x) || Math.abs(x) > 1000000) return { terrainError: '地图坐标无效' };
+    if (x < min[axis]) min[axis] = x;
+    if (x > max[axis]) max[axis] = x;
+  }
+  if (xyz.byteLength <= cap)
+    return { geometry: Buffer.from(xyz.buffer, xyz.byteOffset, xyz.byteLength).toString('base64') };
+  const geometryOrigin = min.map((x, axis) => (x + max[axis]) / 2);
+  const geometryUnit = min.map((x, axis) => Math.max(1 / 16, (max[axis] - x) / 65534));
+  const values = new Int16Array(xyz.length);
+  for (let i = 0; i < xyz.length; i++) {
+    const axis = i % 3;
+    values[i] = Math.round((xyz[i] - geometryOrigin[axis]) / geometryUnit[axis]);
+  }
+  return { geometry: Buffer.from(values.buffer).toString('base64'), geometryOrigin, geometryUnit };
+}
 // Only a local, same-name map is considered. No textures, models or maps are saved.
 function localTerrain(name) {
   try {
     const map = findMap(name);
     if (!map) return { terrainError: '本机没有找到同名地图' };
     const { terrain } = require('./terrain.cjs');
-    const xyz = terrain(map);
-    if (!(xyz instanceof Float32Array) || !xyz.length || xyz.length % 9 || xyz.byteLength > 48 * 1024 * 1024)
-      return { terrainError: '地图几何量超出当前版本支持范围' };
-    return { geometry: Buffer.from(xyz.buffer, xyz.byteOffset, xyz.byteLength).toString('base64') };
+    return encodeGeometry(terrain(map));
   } catch {
     return { terrainError: '此版本地图暂不支持三维解析' };
   }
 }
 function track(demo, index) {
+  const { readEvents, validate, parser } = require('./analyze.cjs');
   const version = validate(demo);
   const map = String(parser.parseHeader(demo).map_name || '').slice(0, 64);
   const { shots, blinds, slots } = readEvents(demo);
   const id = slots[index];
   if (!id || !Number.isInteger(index) || index < 0) throw Error('玩家信息不匹配，请重新选择录像。');
-  const selected = [
-    ...shots.filter((s) => s.id === id),
-    ...blinds.filter((b) => b.id === id).map((b) => b.entry),
-  ];
+  const myBlinds = blinds.filter((b) => b.id === id);
+  const selected = [...shots.filter((s) => s.id === id), ...myBlinds.map((b) => b.entry)];
+  if (!selected.length) throw Error('这位玩家没有可用的操作记录。');
   const ts = new Set();
   for (const s of selected) {
     const end = Math.min(512, Math.max(after, Math.ceil((s.dur || 0) * 64) + 32));
@@ -114,7 +138,7 @@ function track(demo, index) {
     const btn = a.usercmd_buttonstate_1?.[i];
     const place = String(a.last_place_name?.[i] || '').slice(0, 48);
     if (!places.includes(place)) places.push(place);
-    // [tick,x,y,z,yaw,pitch,duck,buttons,speed,team,scoped,airborne,hp,locationIndex]
+    // [tick,x,y,z,yaw,pitch,duck,buttons,speed,currentSide,scoped,airborne,hp,locationIndex]
     frames.push([
       t,
       round(a.X[i], 100),
@@ -145,9 +169,11 @@ function track(demo, index) {
     const others = new Map();
     for (let i = 0; i < rest.tick.length; i++) {
       const key = String(rest.steamid[i]);
-      if (key === id || key === '0' || !valid(rest, i) || ![2, 3].includes(rest.team_num[i])) continue;
+      if (key === id || !/^[1-9]\d*$/.test(key) || !valid(rest, i) || ![2, 3].includes(rest.team_num[i]))
+        continue;
       if (!others.has(key))
         others.set(key, slots.includes(key) ? slots.indexOf(key) : slots.length + others.size);
+      // [tick,slot,x,y,z,yaw,currentSide,duck,pitch]
       crowd.push([
         rest.tick[i],
         others.get(key),
@@ -161,33 +187,9 @@ function track(demo, index) {
       ]);
     }
   } catch {} // Player-only playback remains possible when the other positions are missing.
-  const arcs = {};
+  let arcs = {};
   try {
-    const flashes = blinds.filter((b) => b.id === id && b.entry.pos && b.entry.check === 'both');
-    if (flashes.length) {
-      const points = parser
-        .parseGrenades(demo, [], false)
-        .filter((g) => g.grenade_type === 'CFlashbangProjectile');
-      for (const b of flashes) {
-        const e = b.entry;
-        const arc = points
-          .filter(
-            (g) =>
-              g.grenade_entity_id === e.entity &&
-              g.tick < e.t &&
-              g.tick >= e.t - before &&
-              [g.x, g.y, g.z].every(Number.isFinite),
-          )
-          .map((g) => [g.tick, round(g.x), round(g.y), round(g.z)])
-          .sort((a, b) => a[0] - b[0]);
-        const p = arc.at(-1);
-        if (!p || p[0] < e.t - 3 || Math.hypot(p[1] - e.pos[0], p[2] - e.pos[1], p[3] - e.pos[2]) > 64)
-          continue;
-        let i = arc.length - 1;
-        while (i > 0 && arc[i][0] - arc[i - 1][0] === 1) i--;
-        arcs[e.t + '/' + e.entity] = arc.slice(i);
-      }
-    }
+    arcs = flashArcsFor(myBlinds, id, before, () => parser.parseGrenades(demo, [], false));
   } catch {} // Some GOTV versions omit the projectile path.
   if (validate(demo).mtime !== version.mtime) throw Error('录像正在变化，请等待下载完成后再打开。');
   return {
@@ -206,7 +208,7 @@ function track(demo, index) {
 }
 function run(argv) {
   const [mode, demo, slot] = argv;
-  if (mode === 'analyze') return { type: 'match', match: analyze(demo) };
+  if (mode === 'analyze') return { type: 'match', match: require('./analyze.cjs').analyze(demo) };
   if (mode === 'track') return track(demo, Number(slot));
   throw Error('请在应用内选择录像。');
 }
@@ -224,4 +226,4 @@ if (require.main === module) {
   if (data.type === 'error' || data.type === 'trackError') process.exitCode = 1;
   process.stdout.write(JSON.stringify(data));
 }
-module.exports = { track, findMap, localTerrain, run };
+module.exports = { track, findMap, localTerrain, encodeGeometry, run };
