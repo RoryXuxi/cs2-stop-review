@@ -1,0 +1,19 @@
+{
+  "name": "cs2-stop-review",
+  "version": "1.0.0",
+  "description": "本地分析 CS2 赛后录像，复盘开枪时的移动状态。",
+  "author": "RoryXuxi",
+  "license": "MIT",
+  "os": ["win32"],
+  "cpu": ["x64"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test core.test.cjs"
+  },
+  "dependencies": {
+    "@laihoe/demoparser2-win32-x64-msvc": "0.42.3"
+  }
+}

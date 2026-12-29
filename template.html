@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CS2 急停复盘</title>
+<style>@@style@@</style>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+<defs>
+<symbol id="aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="out" viewBox="0 0 24 24"><path d="M12 3v13m-5-5l5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7M4 12h16"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="pip" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M11 11h7v6h-7z" fill="currentColor" stroke="none"/></symbol>
+</defs></svg>
+<header><div class="wrap top">
+<div class="brand"><span class="mark"><svg><use href="#aim"/></svg></span><b>CS2 <span>急停复盘</span></b></div>
+<nav><span class="local"><i></i>离线报告</span><button data-help="method">判定方法</button><button data-help="live"><svg><use href="#pip"/></svg>小窗说明</button><button class="ghost" data-help="import"><svg><use href="#plus"/></svg>新录像</button></nav>
+</div></header>
+<main class="wrap">
+<div class="matchbar">
+<div><div class="over" id="eyebrow">选择玩家</div><h1 id="title">哪位是你？</h1></div>
+<label class="matchLabel">选择比赛<select id="match" aria-label="选择比赛"></select></label>
+</div>
+<section id="home">
+<div class="panel roster">
+<div class="panelTitle"><h2 id="map"></h2><span id="gameinfo"></span></div>
+<div class="teams" id="teams"></div>
+<div class="footnote">按开局阵营排列。点击昵称，查看该玩家的开枪记录。</div>
+</div>
+<aside id="tips" class="panel"></aside>
+</section>
+<section id="review" hidden>
+<div class="tools">
+  <button id="switch"><svg><use href="#back"/></svg>换玩家</button>
+  <button class="pin" id="pin" aria-pressed="false"><svg><use href="#pip"/></svg><span>置顶统计</span></button>
+  <div class="seg" id="sequences" aria-label="开火序列">
+    <button data-seq="first">首发</button><button data-seq="all">所有枪次</button><button data-seq="rest">连射后续</button>
+  </div>
+  <select id="weapon" aria-label="枪械"></select>
+  <select id="round" aria-label="回合"></select>
+  <select id="rule" aria-label="速度参考线"><option value="weapon">按武器速度 · 34%</option><option value="strict">严格静止 · 5 u/s</option></select>
+</div>
+<div id="summary" class="panel"></div>
+<div class="inspect">
+<section class="panel list">
+<div class="panelTitle"><h2>逐枪明细 <span id="count"></span></h2><button id="csv" class="ghost"><svg><use href="#out"/></svg>导出 CSV</button></div>
+<div class="tablebox">
+<table><thead><tr><th>回合 / 已过时间</th><th>武器</th><th>枪次</th><th>速度 <small>u/s</small></th><th>判断</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="empty" id="noshots" hidden>此条件下没有开枪记录。<button id="reset">显示所有枪次</button></div>
+</div>
+</section>
+<aside class="panel detail" id="detail" aria-live="polite"></aside>
+</div>
+<div class="caption">时间从回合冻结结束算起。速度由录像相邻帧的水平位移估算，临界枪建议回看原片。<button data-help="method">查看计算方法</button></div>
+</section>
+<noscript>请用支持 JavaScript 的本地浏览器打开报告。</noscript>
+</main>
+<footer class="wrap"><span>本地处理 · 报告包含玩家昵称及开枪数据，请妥善保管。</span><span>CS2 &nbsp; / &nbsp; DEMO &nbsp; 01</span></footer>
+<dialog id="dialog" aria-labelledby="dialogTitle"><button id="close" aria-label="关闭"><svg><use href="#x"/></svg></button><div id="body"></div></dialog>
+<template id="live">
+<div class="over">录像复盘</div><h2>只看六项统计</h2>
+<div class="pinpreview" aria-hidden="true">
+<div><svg viewBox="0 0 24 24"><use href="#pip"/></svg><b>置顶统计</b></div>
+<div><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<p>点选玩家后，点击<b>「置顶统计」</b>。小窗只保留顶部六项数据，可以拖到屏幕一角。</p>
+<p>主报告切换枪械、回合或玩家时，小窗同步更新。想查看整场首发，选择<b>首发、全部枪械、全部回合</b>。</p>
+<p>点击小窗内的一项，即可在主报告中筛选对应的枪次。再次点同一项恢复显示。</p>
+<button class="ghost saveSnapshot" hidden>保存六项统计 · TXT</button>
+<p class="muted">使用桌面版 Chrome 或 Edge 打开本地 HTML。小窗只展示赛后录像统计，不连接正在进行的比赛，也无需更改准星。</p>
+</template>
+<template id="unsupported"><div class="over">置顶统计</div><h2>当前窗口无法打开画中画</h2>
+<p>请用桌面版 Chrome 或 Edge 直接打开本地 HTML，再选择玩家并点击“置顶统计”。请保留主报告页面。</p>
+<p>可以先保存下方六项统计，再把下载的 TXT 文件拖到“置顶跑打统计.exe”上。此方式显示保存时的数值。</p><button class="ghost saveSnapshot" hidden>保存六项统计 · TXT</button></template>
+<template id="method">
+<div class="over">读懂报告</div><h2>一枪是怎么判断的？</h2>
+<h3>先看步枪首发</h3><p>每回合第一次开火、换枪后第一次开火，或者与上一枪间隔至少 0.5 秒，都记为一组的首发。连射后续单独可查。若没有步枪记录，默认显示所有枪械。</p>
+<h3>开火时的速度</h3><p>以 <code>weapon_fire</code> 所在的 tick 为准，取相邻两帧的水平位移除以时间差。每秒 64 帧，速度单位是游戏单位每秒（u/s）。这是约 16 毫秒的平均值，无法还原亚帧时刻的准确速度。</p>
+<h3>两条可选的参考线</h3><p>默认用持枪最高速度的 34% 作练习参考，借鉴 Leetify 的步枪急停指标。例如 AK-47 为 73.1 u/s，M4A1-S 为 76.5 u/s。开镜武器参考开枪前一帧的开镜状态。其他枪类也沿用这一比例，属于粗略比较。严格模式统一用 5 u/s 查看是否接近静止。</p>
+<p>三帧速度都高于线时标记为“疑似跑打”，严格模式下显示为“仍在移动”。默认线以内分为近静止（≤ 5）与低速（&gt; 5）。开火前后各取一帧，三帧跨线、开火速度离线不超过 3 u/s（严格模式为 0.5），或刚好起跳、落地，都列为临界。</p>
+<h3>哪些枪不下结论</h3><p>离地时单列为空中。状态缺失、梯子、采样中断及异常位移等标为待确认。数字统计包括所选范围内全部记录。排除热身、冻结时间、回合结束后的开枪、刀、投掷物和电击枪。保留穿烟、预瞄、蹲移等情形，无法据此断言失误、子弹落点或有没有按反向键。</p>
+<p class="muted">解析使用 demoparser2 0.42.3，武器参数取自 CS2 weapons.vdata。游戏更新或平台规则变化时，阈值和解析结果可能有差异。</p>
+</template>
+<template id="import">
+<div class="over">本地导入</div><h2>复盘另一场比赛</h2>
+<ol><li>在 5E 下载完整的录像。若下载的是压缩包，先解压出 <code>.dem</code> 文件。</li><li>结束游戏后，双击助手文件夹内的 <b>分析新录像.cmd</b>。在弹窗选择一份或多份录像。</li><li>新报告会在浏览器打开，并保存到助手文件夹内的“复盘记录”。原报告和原录像都会保留。</li></ol>
+<p>只打开当前 HTML 无法导入新录像。请保留启动文件和旁边的“组件”文件夹。</p>
+<p class="muted">助手离线读取你选择的录像，不需要登录、管理员权限或游戏进程。只打开来源可信的录像。报告包含参赛昵称和对局数据，请勿随意外发。</p>
+</template>
+<script type="application/json" id="data">@@data@@</script>
+<script>@@core@@</script>
+<script>@@ui@@</script>
+</body>
+</html>
