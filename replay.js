@@ -273,14 +273,17 @@ function renderFrame() {
   const shots = around.filter((s) => s.t <= t && t - s.t < 7),
     fire = shots.at(-1);
   const active = player.blinds.filter((e) => e.t <= t && e.stop > t);
-  if (flash) {
-    if (cursor >= 0 && t < flash.stop) {
-      const progress = (flash.stop - t) / Math.max(1, flash.stop - flash.t);
-      rect(0, 0, 1024, 576, 'rgba(251,220,152,' + (0.05 + 0.15 * progress) + ')', 0);
-      rect(0, 0, 1024 * progress, 6, gold, 0);
-    }
-  }
   if (active.length) {
+    const progress = Math.max(...active.map((e) => (e.stop - t) / Math.max(1, e.stop - e.t)));
+    // Gentle cue only. The replay does not contain the client's screen pixels.
+    if (fromEye && !missing) {
+      const opacity = Math.min(0.32, 0.06 + 0.26 * progress);
+      const veil = ctx.createRadialGradient(512, 270, 75, 512, 270, 620);
+      veil.addColorStop(0, 'rgba(255,255,255,' + opacity + ')');
+      veil.addColorStop(1, 'rgba(248,251,255,' + opacity * 0.55 + ')');
+      rect(0, 0, 1024, 576, veil, 0);
+    }
+    rect(0, 0, 1024 * progress, 6, fromEye ? light : gold, 0);
     const direction =
       flash && t >= flash.t && t < flash.stop && flash.angle != null
         ? flash.angle > 90
@@ -289,7 +292,10 @@ function renderFrame() {
         : '受闪中';
     rect(308, 77, 408, 34, dark);
     textAt(
-      direction + '  ·  ' + active.map((e) => e.from).join(' + '),
+      direction +
+        '  ·  ' +
+        active.map((e) => e.from).join(' + ') +
+        (fromEye && !missing ? '  /  白屏示意' : ''),
       512,
       94,
       17,

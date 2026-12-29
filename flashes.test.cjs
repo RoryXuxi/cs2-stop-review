@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { flashesFrom, flashArcsFor } = require('./flashes.cjs');
+const { flashesFrom, firstPersonFlashes, flashArcsFor } = require('./flashes.cjs');
 function record(t = 100, values = {}) {
   return {
     event_name: 'player_blind',
@@ -126,7 +126,7 @@ test('爆炸或投掷不等于本人被闪，拒绝零、负值、缺失或非�
   assert.equal(e.check, 'both');
 });
 
-test('同颗闪只记真实受闪者，正时长叠闪即使没有新增时间也保留', () => {
+test('原始事件按受闪者区分，完全重叠的候选记录标记为零新增', () => {
   const out = flashesFrom([
     { event_name: 'round_start', tick: 1, round: 1 },
     blast(),
@@ -147,6 +147,72 @@ test('同颗闪只记真实受闪者，正时长叠闪即使没有新增时间�
   assert.deepEqual(
     out.map((b) => b.entry.overlap),
     [true, false, true],
+  );
+});
+
+const startRound = { event_name: 'round_start', tick: 1, round: 1 };
+function verified(list, overrides = {}) {
+  const hits = list.filter((x) => x.event_name === 'player_blind');
+  return firstPersonFlashes([startRound, ...list], () => ({
+    tick: hits.map((x) => x.tick),
+    steamid: hits.map((x) => x.user_steamid),
+    flash_duration: hits.map((x) => x.blind_duration),
+    flash_max_alpha: hits.map(() => 255),
+    is_alive: hits.map(() => true),
+    ...overrides,
+  }));
+}
+test('只认同帧本人状态，死亡、零强度、旧持续时间和缺样均不计', () => {
+  for (const sample of [
+    { tick: [99] },
+    { steamid: ['22'] },
+    { is_alive: [false] },
+    { flash_duration: [0] },
+    { flash_duration: [1.2] },
+    { flash_max_alpha: [0] },
+    { flash_max_alpha: [null] },
+    { flash_max_alpha: [Infinity] },
+  ]) {
+    assert.deepEqual(verified([record()], sample).blinds, []);
+  }
+  assert.deepEqual(
+    firstPersonFlashes([startRound, record()], () => {
+      throw Error();
+    }),
+    { blinds: [], missing: true },
+  );
+  assert.equal(verified([record()], { flash_duration: [] }).missing, true);
+  assert.equal(verified([blast(), record()]).blinds[0].entry.angle, 180);
+});
+test('不计完全被盖住的连闪，延长致盲的连闪只计新增区间', () => {
+  const state = verified([
+    record(100, { blind_duration: 4 }),
+    record(164, { blind_duration: 3 }),
+    record(228, { blind_duration: 3 }),
+  ]);
+  assert.deepEqual(
+    state.blinds.map((b) => [b.entry.t, b.entry.added]),
+    [
+      [100, 4],
+      [228, 1],
+    ],
+  );
+  const hidden = verified([record(100), record(164, { blind_duration: 1 })]);
+  assert.equal(hidden.blinds.length, 1);
+  assert.equal(hidden.blinds[0].entry.overlap, false);
+});
+test('未确认的前一颗不得压掉后来的真实受闪，阵亡前至少需一个新增 Tick', () => {
+  const state = verified([record(100), record(164, { blind_duration: 1 })], { flash_max_alpha: [0, 255] });
+  assert.deepEqual(
+    state.blinds.map((b) => [b.entry.t, b.entry.added]),
+    [[164, 1]],
+  );
+  assert.equal(verified([record(100, { blind_duration: 0.01 })]).blinds.length, 0);
+  assert.equal(verified([record(100, { blind_duration: 1 / 64 })]).blinds.length, 1);
+  assert.equal(
+    verified([record(100), record(164), { event_name: 'player_death', tick: 180, user_steamid: '23' }]).blinds
+      .length,
+    1,
   );
 });
 

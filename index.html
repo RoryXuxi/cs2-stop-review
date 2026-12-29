@@ -49,7 +49,7 @@
 <path fill="url(#fade)" d="M0 0h250v500H0z"/>
 <g transform="translate(369 239) rotate(26)" stroke-width="3" stroke="#12232a" stroke-linejoin="round"><ellipse cy="161" rx="44" ry="8" fill="#0b1317" opacity=".4"/><path d="M-36-96v-52h54l20 22v41" fill="url(#paint)"/><circle cx="-34" cy="-139" r="33" stroke="#b1cbbf" stroke-width="6" fill="none"/><path d="M-26-148h49l48 48 12 130-16 16-11-128-53-49h-28z" fill="url(#can)"/><path d="M-53-93h106v219L39 138h-79l-13-12z" fill="url(#can)"/><use href="#case" y="-67"/><use href="#case" y="-27"/><use href="#case" y="13"/><use href="#case" y="53"/><path d="M-56-88h112v17H-56zM-57 98H57v22H-57z" fill="url(#paint)"/><path d="M-52-82h104M-52 109h104" stroke="#fdfcc4" stroke-width="6"/><path d="M-48-62V94" stroke="#e5fff2" stroke-width="2" opacity=".5"/></g></svg>
 </section>
-<footer><span><svg><use href="#lock"/></svg>仅在本机分析，无需启动 CS2</span><span>CS2 STOP REVIEW　/　2.1</span></footer>
+<footer><span><svg><use href="#lock"/></svg>仅在本机分析，无需启动 CS2</span><span>CS2 STOP REVIEW　/　2.1.1</span></footer>
 </main>
 <main id="roster" hidden><div class="eyebrow" id="matchLabel"></div><h2>选一下你的昵称</h2><p class="minor" id="rosterHint"></p><section id="teams"></section><p class="minor">按比赛开局阵营排列。判断谁是队友时，使用爆闪那一刻的阵营。</p></main>
 <main id="loading" hidden><div class="loader"></div><h2>正在读录像</h2><p class="minor" id="file"></p><button id="cancel">取消</button></main>
@@ -87,7 +87,7 @@
 <div id="toast" role="status" hidden></div>
 <dialog id="modal"><div class="toolbar"><h3 id="modalTitle"></h3><button id="close" aria-label="关闭窗口">×</button></div>
 <div id="helpPage" hidden>
-<h4>谁闪了我</h4><p>只收录你选的玩家有 player_blind 记录且受闪时长大于零的事件，用同一 Tick、同一实体编号的 flashbang_detonate 核对。先排除自闪，再按当时阵营区分队友和对手。投手冲突时归为待确认。只统计正式回合内的记录，排除已知阵亡后的事件。</p>
+<h4>谁闪了我</h4><p>先用 player_blind 核对你选的玩家，再读同一 Tick 结束时本人的存活、致盲时长和强度上限。只收录时长吻合、强度上限大于零且新增覆盖至少 1 Tick 的受闪。缺少本人状态或被前一颗完全覆盖时不计。回放的白色渐变仅作提示。用同一 Tick、同一实体编号的 flashbang_detonate 核对。先排除自闪，再按当时阵营区分队友和对手。投手冲突时归为待确认。只统计正式回合内的记录，排除已知阵亡后的事件。</p>
 <p>「时长」是录像标称持续时间，包含逐渐恢复的过程。「新增」估算该事件多覆盖了多少时间，扣掉前一颗尚未结束的部分，在阵亡或回合结束处截断。同一刻的多颗闪按录像顺序计算。两者都不能代表实际全白秒数或证明故意。背身指爆点与视线的水平夹角大于 90°。</p>
 <h4>画面和操作</h4><p>第一视角使用本机同名地图的静态碰撞结构和录像中的视角。人物、瞄点、爆点和按键均为示意。烟雾、动态门、道具、后坐力、开镜倍率、屏幕白度和声音无法完整还原。「队友透视」只标记当时同阵营的队友。蓝色 CT 戴战术头盔，沙色 T 戴针织帽和面巾。俯视图按事件位置绘制静态地形，↑ 和 ↓ 表示明显的高度差。楼层和门可能有偏差。缺少兼容地图时用网格显示位置。红实线是已飞过的轨迹，虚线预览后续路线。未核实轨迹时不补画。WASD 代表移动指令，和实体键位可能不同。离线 64 tick 采样，其他玩家位置每 8 tick 取样并插值。</p>
 <p>空格播放或暂停，左右键逐帧，上下键切换事件，F 放大，Esc 返回。「存片段」会保存当前视角和标记。</p>

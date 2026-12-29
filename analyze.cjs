@@ -78,7 +78,10 @@ function readEvents(demo) {
       });
     }
   }
-  const blinds = require('./flashes.cjs').flashesFrom(events);
+  const { blinds, missing: blindDataMissing } = require('./flashes.cjs').firstPersonFlashes(
+    events,
+    (fields, ticks, ids) => parser.parseTicks(demo, fields, ticks, ids, true),
+  );
   if (!shots.length && !blinds.length)
     throw Error('未找到正式回合的枪械开火或致盲记录。请使用完整的 CS2 对局录像。');
   for (const s of shots) s.effect = effects.get(s.id + '/' + s.t);
@@ -89,7 +92,7 @@ function readEvents(demo) {
       ...blinds.map((b) => b.source).filter(Boolean),
     ]),
   ];
-  return { shots, rounds, teamTick, blinds, slots };
+  return { shots, rounds, teamTick, blinds, slots, blindDataMissing };
 }
 
 function sample(demo, shots, teamTick, blinds, slots) {
@@ -191,7 +194,8 @@ function sample(demo, shots, teamTick, blinds, slots) {
 }
 function validate(demo) {
   const stat = fs.statSync(demo);
-  if (!stat.isFile() || path.extname(demo).toLowerCase() !== '.dem') throw Error('请选择已解压的 .dem 文件。');
+  if (!stat.isFile() || path.extname(demo).toLowerCase() !== '.dem')
+    throw Error('请选择已解压的 .dem 文件。');
   const fd = fs.openSync(demo, 'r'),
     head = Buffer.alloc(8);
   try {
@@ -206,13 +210,13 @@ function analyze(demo) {
   const version = validate(demo);
   const name = path.basename(demo);
   const header = parser.parseHeader(demo);
-  const { shots, rounds, teamTick, blinds, slots } = readEvents(demo);
+  const { shots, rounds, teamTick, blinds, slots, blindDataMissing } = readEvents(demo);
   const players = sample(demo, shots, teamTick, blinds, slots);
   const stamp = name.match(/(?:^|\D)(20\d\d)(0\d|1[0-2])([0-3]\d)([0-2]\d)([0-5]\d)\d{2}/);
   const date = stamp ? stamp[1] + '-' + stamp[2] + '-' + stamp[3] + ' ' + stamp[4] + ':' + stamp[5] : null;
   const map = String(header.map_name || '未知地图').slice(0, 64);
   if (!blinds.length && !players.some((p) => p.shots.some((s) => s.v[mid] != null)))
     throw Error('没有读到连续的 64 tick 位移数据，无法可靠估速。');
-  return { map, date, name: name.slice(0, 160), rounds, players, version };
+  return { map, date, name: name.slice(0, 160), rounds, players, version, blindDataMissing };
 }
 module.exports = { analyze, readEvents, validate, parser };

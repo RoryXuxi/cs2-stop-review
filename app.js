@@ -252,7 +252,15 @@ function refresh(resetActor = false) {
       line.title = leaders.map((g) => g.name + ' · ' + g.count + ' 次').join('\n');
       $('bottom').append(line);
     }
-    $('bottom').append(el('div', '', '新增时长已扣除连闪重叠，按阵亡或回合结束截断。'));
+    $('bottom').append(
+      el(
+        'div',
+        '',
+        match.blindDataMissing
+          ? '部分记录缺少本人致盲状态，已排除未核实的闪光。'
+          : '只计本人致盲状态已核实、且新增覆盖至少 1 Tick 的闪光。',
+      ),
+    );
   } else {
     $('bottom').textContent = '选中一枪回放前 3 秒到后 2 秒。速度为水平位移估算值，单位 u/s。';
     $('snapshot').disabled = strict;
@@ -309,6 +317,14 @@ function refresh(resetActor = false) {
   toggle('viewer', !!events.length);
   toggle('blank', !events.length);
   toggle('empty', !events.length);
+  set(
+    'blank',
+    flash && !player.blinds.length
+      ? match.blindDataMissing
+        ? '缺少可核实的第一视角受闪数据'
+        : '没有核实到新增的第一视角受闪'
+      : '选一条记录，回看当时的操作',
+  );
   ix = -1;
   selected = null;
   if (events.length)
@@ -360,6 +376,7 @@ function select(i, auto = true) {
     pair(s.angle > 90 ? '背身夹角' : '水平夹角', s.angle == null ? '—' : Math.round(s.angle) + '°');
     pair('同一投手', player.blinds.filter((b) => b.actor === s.actor).length + ' 次');
     desc.textContent = [
+      '本人致盲已核实',
       bothLabel(s),
       s.overlap ? '连闪重叠' : null,
       s.death != null ? '爆闪后 ' + sec((s.death - s.t) / 64) + ' 秒阵亡' : null,
