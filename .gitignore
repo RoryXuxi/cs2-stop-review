@@ -20,3 +20,16 @@ dist/
 native-csharp-check.png
 Thumbs.db
 .DS_Store
+!index.html
+!NOTICE-terrain.txt
+!Demoparser-LICENSE.txt
+*.vpk
+*.mp4
+*.webm
+*.mkv
+*.nupkg
+*.jsonl
+*.tmp
+*.png
+!welcome.png
+!preview.png

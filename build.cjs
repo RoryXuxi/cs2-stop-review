@@ -81,6 +81,7 @@ function main() {
   fs.copyFileSync(parser, path.join(components, 'parser.node'));
   for (const file of [
     'analyze.cjs',
+    'flashes.cjs',
     'core.js',
     'launch.cjs',
     'render.cjs',

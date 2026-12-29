@@ -1,0 +1,34 @@
+CS2 Stop Review · local terrain support
+
+terrain.cjs is a native Node.js implementation of the subset of VPK v2,
+KV3 v5 and Rubikon world collision used by this viewer. Its format references
+are ValveResourceFormat (Source 2 Viewer), in particular BinaryKV3.cs,
+BinaryKV3.NodeType.cs and RubikonPhysics/Shapes/Hull.cs.
+https://github.com/ValveResourceFormat/ValveResourceFormat
+https://s2v.app/
+
+The code does not contain or redistribute any map, texture or model.
+Read-only collision data from the user’s local installation is used in memory
+as an approximate visual guide for an offline replay.
+
+The MIT License (MIT)
+
+Copyright (c) 2015 ValveResourceFormat Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

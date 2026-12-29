@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; img-src data: blob:; base-uri 'none'; form-action 'none';">
+<title>CS2 急停复盘</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="brand" viewBox="0 0 32 32"><path stroke="none" fill="currentColor" d="M1 9 7 3h11L7 21H1l7-12zm9 20 15-26h6L16 29zm10-1 7-12 4 7-4 5z"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v2M3 19l3-8h16l-3 8H3Z"/></symbol>
+<symbol id="flash" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7l1-8Z"/></symbol>
+<symbol id="scope" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5zm3 0V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="11" y="11" width="7" height="5" fill="currentColor"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="video" viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="2"/><path d="m15 10 7-4v12l-7-4z"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="startIcon" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1 7"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1.1-1 2.1m0 3h.1"/></symbol>
+<symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m5 20 9-9 7 7"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+</defs></svg>
+<header><div class="brand"><svg><use href="#brand"/></svg>CS2 <b>急停复盘</b></div>
+<div id="nav" hidden><button id="tabFlash"><svg><use href="#flash"/></svg>谁闪了我</button><button id="tabShot"><svg><use href="#scope"/></svg>跑打分析</button></div>
+<div class="spacer"></div><span id="info" class="minor"></span>
+<button id="playerBtn" hidden><svg><use href="#person"/></svg><span id="nick"></span>⌄</button>
+<button class="plain" id="guide" title="复盘说明" aria-label="复盘说明"><svg><use href="#help"/></svg></button>
+<button class="pick" id="other" hidden><svg><use href="#folder"/></svg>换录像</button></header>
+<main id="welcome">
+<section class="hero">
+<div class="pitch"><div class="eyebrow"><i></i> 赛后录像分析</div>
+<h1>那颗闪，<br>到底<span>谁扔的？</span></h1>
+<p>选一份 CS2 录像，找到闪你的队友。<br>回看爆闪前后的走位，也能逐枪检查急停。</p>
+<button class="pick hot"><svg><use href="#folder"/></svg>选择 Demo</button>
+<div class="note">支持已解压的 .dem 文件</div></div>
+<svg class="poster" viewBox="0 0 640 500" aria-hidden="true">
+<defs><pattern width="25" height="25" id="dot" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#638c86" opacity=".42"/></pattern><linearGradient id="paint" x2=".1" y2="1"><stop stop-color="#c9ecb8"/><stop offset="1" stop-color="#628079"/></linearGradient><linearGradient id="can"><stop stop-color="#62766e"/><stop offset=".25" stop-color="#b9cdbd"/><stop offset=".67" stop-color="#50675f"/><stop offset="1" stop-color="#263935"/></linearGradient><linearGradient id="fade" x1="0" x2="1"><stop stop-color="#151d25"/><stop offset=".5" stop-color="#151d25" stop-opacity="0"/></linearGradient>
+<g id="case"><rect x="-57" y="0" width="114" height="39" rx="7" fill="url(#can)" stroke="#ccdfcb"/><path fill="#142124" d="M-48 6h18v26h-18zm29 0h26v26h-26zM18 6h20v26H18zm28 0h7v26h-7z"/></g></defs>
+<path fill="url(#dot)" d="M0 0h640v500H0z"/><circle cx="362" cy="244" r="188" fill="none" stroke="#94b4a1" opacity=".24" stroke-dasharray="2 7" stroke-width="10"/><circle cx="362" cy="244" r="166" fill="none" stroke="#99bbad" opacity=".22"/>
+<g transform="translate(362 244)" fill="#c2f675"><path d="M-16-211 5-155 52-209 27-124 132-202 67-84 219-124 92-43 206-41 122 1 237 36 97 33 161 98 52 66 99 168 14 100 2 227-35 74-112 166-76 59-222 141-120 26-242 3-96-27-202-127-61-69-100-172-26-95z" opacity=".92"/><path fill="#f1ffdb" d="M-125-62-30-35-45-114 8-62 78-141 42-33 159-89 78-7 200 19 55 17 92 70 21 42 54 114-28 59-108 116-77 33-185 17-75-8z"/></g>
+<path d="M-45 444Q64 322 200 365Q329 406 351 293" stroke="#bce988" stroke-width="2" fill="none" stroke-dasharray="9 9"/>
+<path fill="url(#fade)" d="M0 0h250v500H0z"/>
+<g transform="translate(369 239) rotate(26)" stroke-width="3" stroke="#12232a" stroke-linejoin="round"><ellipse cy="161" rx="44" ry="8" fill="#0b1317" opacity=".4"/><path d="M-36-96v-52h54l20 22v41" fill="url(#paint)"/><circle cx="-34" cy="-139" r="33" stroke="#b1cbbf" stroke-width="6" fill="none"/><path d="M-26-148h49l48 48 12 130-16 16-11-128-53-49h-28z" fill="url(#can)"/><path d="M-53-93h106v219L39 138h-79l-13-12z" fill="url(#can)"/><use href="#case" y="-67"/><use href="#case" y="-27"/><use href="#case" y="13"/><use href="#case" y="53"/><path d="M-56-88h112v17H-56zM-57 98H57v22H-57z" fill="url(#paint)"/><path d="M-52-82h104M-52 109h104" stroke="#fdfcc4" stroke-width="6"/><path d="M-48-62V94" stroke="#e5fff2" stroke-width="2" opacity=".5"/></g></svg>
+</section>
+<footer><span><svg><use href="#lock"/></svg>仅在本机分析，无需启动 CS2</span><span>CS2 STOP REVIEW　/　2.0</span></footer>
+</main>
+<main id="roster" hidden><div class="eyebrow" id="matchLabel"></div><h2>选一下你的昵称</h2><p class="minor" id="rosterHint"></p><section id="teams"></section><p class="minor">按比赛开局阵营排列。判断谁是队友时，使用爆闪那一刻的阵营。</p></main>
+<main id="loading" hidden><div class="loader"></div><h2>正在读录像</h2><p class="minor" id="file"></p><button id="cancel">取消</button></main>
+<main id="review" hidden>
+<div id="stats"></div>
+<div id="layout">
+<section class="panel" id="list">
+<div class="toolbar"><h3 id="listTitle"></h3><button id="csv" class="plain"><svg><use href="#save"/></svg>CSV</button></div>
+<div class="filter" id="flashFilter">
+<select id="actor" aria-label="投掷者"></select>
+<select id="sort" aria-label="排序"><option value="extra">新增时长优先</option><option value="duration">事件时长优先</option><option value="time">按时间顺序</option></select>
+<button id="behind" title="仅查看爆点在水平视角后方的记录">背身</button></div>
+<div id="shotFilter" hidden><div class="filter"><select id="weapon" aria-label="枪械"></select><select id="round" aria-label="回合"></select><select id="seq" aria-label="开火序列"><option value="first">首发</option><option value="all">所有枪次</option><option value="rest">连射后续</option></select></div><div class="filter"><select id="rule" aria-label="判定方式"><option value="normal">持枪移速 34%</option><option value="strict">严格静止 5 u/s</option></select><button id="snapshot"><svg><use href="#pin"/></svg>置顶统计</button></div></div>
+<div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table><div id="empty" hidden>没有符合条件的记录。<button id="reset">查看全部</button></div></div>
+<div id="bottom"></div>
+</section>
+<section class="panel" id="detail">
+<div id="blank" hidden>选一条记录，回看当时的操作</div>
+<div id="viewer">
+<div class="toolbar" id="caption"><strong id="eventTitle"></strong><span id="relation"></span><span class="spacer"></span><button id="card" class="soft"><svg><use href="#photo"/></svg>证据图</button><button id="movie"><svg><use href="#video"/></svg>存片段</button></div>
+<div id="stage">
+<canvas id="screen" width="1024" height="576"></canvas>
+<div class="mode"><button id="eye">第一视角</button><button id="radar">俯视</button><button id="recording">录屏</button></div>
+<button id="expand" title="放大画面 (F)"><svg><use href="#full"/></svg></button>
+<div id="stageMessage" hidden></div></div>
+<div id="transport">
+<div id="wave"><canvas id="graph"></canvas><input type="range" id="scrub" aria-label="逐帧拖动" step="1" min="-192" max="128" value="0"></div>
+<div class="controls"><button id="play" class="hot" title="播放或暂停 (空格)"><svg><use href="#startIcon"/></svg></button><button id="replay" class="plain" title="从头重播"><svg><use href="#again"/></svg></button>
+<span id="clock"></span><button id="zero">爆闪帧</button><span class="spacer"></span>
+<select id="rate" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="2">2.0×</option></select>
+<button id="previous" title="上一条"><svg><use href="#prev"/></svg></button><button id="nextEvent" title="下一条"><svg><use href="#next"/></svg></button></div></div>
+<div id="facts"></div>
+</div></section></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="modal"><div class="toolbar"><h3 id="modalTitle"></h3><button id="close" aria-label="关闭窗口">×</button></div>
+<div id="helpPage" hidden>
+<h4>谁闪了我</h4><p>以 player_blind 的受闪者和投手为准，用同一 Tick、同一实体编号的 flashbang_detonate 核对。先排除自闪，再按当时阵营区分队友和对手。投手冲突时归为待确认。只统计正式回合内的记录，排除已知阵亡后的事件。</p>
+<p>「时长」是录像标称持续时间，包含逐渐恢复的过程。「新增」估算该事件多覆盖了多少时间，扣掉前一颗尚未结束的部分，在阵亡或回合结束处截断。同一刻的多颗闪按录像顺序计算。两者都不能代表实际全白秒数或证明故意。背身指爆点与视线的水平夹角大于 90°。</p>
+<h4>画面和操作</h4><p>第一视角使用本机同名地图的静态碰撞结构和录像中的视角。人物、瞄点、爆点和按键均为示意。烟雾、动态门、道具、后坐力、开镜倍率、屏幕白度和声音无法完整还原。没有兼容地图时可看俯视图。WASD 代表移动指令，和实体键位可能不同。离线 64 tick 采样，其他玩家位置每 8 tick 取样并插值。</p>
+<p>空格播放或暂停，左右键逐帧，上下键切换事件，F 放大，Esc 返回。选「录屏」能加载你自己的本地视频。用录屏对齐一条事件后，其他片段沿用相同的时间偏移。剪辑、暂停和丢帧可能造成偏差。</p>
+<h4>急停判定</h4><p>开枪前、中、后三个采样的水平速度均超过持枪最高速度的 34%，才可能标为疑似跑打。速度跨线、距离线不超过 3 u/s、正在起跳或落地时记为临界。严格模式取 5 u/s，临界区为 0.5 u/s。超过 0.5 秒或恰好 0.5 秒没有开枪、换枪或新回合均开始新的一组。速度只作训练参考。</p>
+<p>纯赛后工具，不改准星，不读取游戏进程。封号风险自负，作者及贡献者不对封号、账号限制或其他损失负责。图片、片段和表格会包含玩家昵称，分享前请核对。</p>
+</div>
+<div id="syncPage" hidden><p id="videoHint"></p><input type="file" id="videoFile" accept="video/mp4,video/webm,.mp4,.webm,.m4v"><video id="source" controls playsinline muted preload="metadata"></video><div class="controls"><button id="backFrame">−0.05 秒</button><button id="nextFrame">+0.05 秒</button><span class="spacer"></span><button class="hot" id="sync">用当前画面对齐</button></div><p class="minor">选择本机 MP4 或 WebM，在视频中找到上面这次事件发生的瞬间，暂停后对齐。原视频留在本机。导出的片段不含声音。</p></div>
+<div id="previewPage" hidden><div id="preview"></div><div class="controls"><span class="minor">保存前请核对投掷者与场次</span><span class="spacer"></span><button id="savePic" class="hot">保存 PNG</button></div></div>
+</dialog>
+<script src="core.js"></script><script src="card.js"></script><script src="app.js"></script><script src="replay.js"></script>
+</body></html>
+
